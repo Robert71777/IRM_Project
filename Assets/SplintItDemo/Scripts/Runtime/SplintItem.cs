@@ -86,7 +86,15 @@ namespace SplintIt
         public void SnapTo(Vector3 position, Quaternion rotation)
         {
             SetKinematic(true);
+            Teleport(position, rotation);
+        }
+
+        void Teleport(Vector3 position, Quaternion rotation)
+        {
             transform.SetPositionAndRotation(position, rotation);
+            if (rb == null) return;
+            rb.position = position;
+            rb.rotation = rotation;
         }
 
         /// <summary>Rotates so the long axis matches worldDir (either direction counts).</summary>
@@ -102,7 +110,7 @@ namespace SplintIt
             PlacementToken++;
             if (CurrentZone != null) CurrentZone.Remove(this);
             SetWrapped(false);
-            transform.position = position;
+            Teleport(position, transform.rotation);
             SetKinematic(false);
             State = ItemState.Available;
         }
@@ -113,7 +121,7 @@ namespace SplintIt
             if (CurrentZone != null) CurrentZone.Remove(this);
             SetWrapped(false);
             SetKinematic(true);
-            transform.SetPositionAndRotation(startPos, startRot);
+            Teleport(startPos, startRot);
             SetKinematic(false);
             State = ItemState.Available;
             SetHint(false);

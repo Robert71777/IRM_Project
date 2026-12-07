@@ -18,6 +18,7 @@ namespace SplintIt
         public int stars;               // 0 when not applicable (Guided or failed)
         public float secondsUsed;
         public GameMode mode;
+        public bool assisted;
         public List<string> passed = new List<string>();
         public List<string> problems = new List<string>();
         public List<string> nextSteps = new List<string>();

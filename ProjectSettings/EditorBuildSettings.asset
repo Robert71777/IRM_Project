@@ -8,7 +8,15 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/SplintItDemo/Scenes/HikingDemo.unity
     guid: bf2fb04addaf9f34cb0cec892ce96870
+  - enabled: 1
+    path: Assets/SplintItDemo/Scenes/Tutorial.unity
+    guid: 91fe2c25c39ba394697726793de5d543
+  - enabled: 1
+    path: Assets/SplintItDemo/Scenes/Park.unity
+    guid: c1f345f8abd9b6745beefb72f4ee9f67
+  - enabled: 1
+    path: Assets/SplintItDemo/Scenes/CarBreakdown.unity
+    guid: f0c4aa783ec79434ca6411d6d3b68c6d
   m_configObjects:
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: da4fe348b6931e34f8aff77b495c34bc, type: 2}
     com.unity.xr.openxr.settings4: {fileID: 11400000, guid: 0f125324dfba34c41bef5f9e8af545ab, type: 2}
-  m_UseUCBPForAssetBundles: 0

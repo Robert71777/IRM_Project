@@ -21,6 +21,7 @@ namespace SplintIt
         public TrackingGuard tracking;
         public ComfortSettings comfort;
         public string scenarioName = "Hiking";
+        public ScenarioInfo scenario;
 
         [Header("Cutscene")]
         [Tooltip("Seconds the friend tumbles before the body settles and splinting begins.")]
@@ -34,9 +35,11 @@ namespace SplintIt
 
         [Header("Menu")]
         public TMP_Text menuBriefing;
+        public TMP_Text menuSubtitle;
         public TMP_Text menuNotice;
         public Button guidedButton;
         public Button evaluationButton;
+        public Button tutorialButton;
 
         [Header("Round")]
         public TMP_Text objectiveText;
@@ -69,6 +72,7 @@ namespace SplintIt
         public Button heightDownButton;
 
         FlowState state;
+        public FlowState State => state;
         GameMode lastMode = GameMode.Guided;
         bool pendingRestart, pendingQuit, headsetAway, menuHeld;
         float toastUntil;
@@ -85,11 +89,19 @@ namespace SplintIt
         void Awake()
         {
             SaveSystem.Load();
+            if (scenario == null) scenario = ScenarioInfo.Current;
+            if (scenario != null && !string.IsNullOrEmpty(scenario.displayName)) scenarioName = scenario.displayName;
             AudioListener.volume = SaveSystem.Data.volume;
             Time.timeScale = 1f;
 
             Wire(guidedButton, () => StartRound(GameMode.Guided));
             Wire(evaluationButton, () => StartRound(GameMode.Evaluation));
+            if (tutorialButton == null && menuPanel != null)
+            {
+                var tb = menuPanel.transform.Find("TutorialButton");
+                if (tb != null) tutorialButton = tb.GetComponent<Button>();
+            }
+            Wire(tutorialButton, OpenTutorial);
             Wire(hintButton, ShowHint);
             Wire(checkButton, () => Finish(false));
             Wire(pauseButton, Pause);
@@ -107,6 +119,7 @@ namespace SplintIt
 
         void Start()
         {
+            if (TutorialGate.TryAutoStart()) return;
             timer.Expired += OnTimerExpired;
             build.ProgressChanged += RefreshRoundUI;
             build.Toast += OnToast;
@@ -115,9 +128,22 @@ namespace SplintIt
                 tracking.PresenceChanged += OnPresenceChanged;
                 tracking.FocusLost += () => { if (state == FlowState.Playing) Pause(); };
             }
+            if (menuSubtitle != null && scenario != null && !string.IsNullOrEmpty(scenario.subtitle)) menuSubtitle.text = scenario.subtitle;
             if (menuBriefing != null)
-                menuBriefing.text = "Hiking trail\nYour friend slipped and hurt their forearm. Find useful objects and build an improvised arm splint.\n\nSELECT -> POSITION -> PROTECT -> SECURE -> EVALUATE\n\nGrab with the grip button or pinch. Point and press the trigger to click buttons.";
+                menuBriefing.text =
+                    "<b><color=#FFFFFF>" + (scenario != null && !string.IsNullOrEmpty(scenario.briefing) ? scenario.briefing : "Your friend slipped on the trail and hurt their forearm.") + "</color></b>\n" +
+                    "Find useful objects on the supply table and build an improvised arm splint.\n\n" +
+                    "<size=78%><b><color=" + UiStyle.InfoText + ">SELECT → POSITION → PROTECT → SECURE → EVALUATE</color></b></size>\n\n" +
+                    "<size=80%><color=" + UiStyle.MutedText + ">Grab: grip button or pinch.    Click: point and press the trigger.</color></size>";
             ShowMenu();
+        }
+
+        void OpenTutorial()
+        {
+            StopAllCoroutines();
+            Time.timeScale = 1f;
+            if (build != null) build.EndRound();
+            TutorialGate.OpenTutorial();
         }
 
         static void Wire(Button b, UnityEngine.Events.UnityAction a)
@@ -160,7 +186,8 @@ namespace SplintIt
             }
             if (npc != null) npc.SetSwayEnabled(true);
             if (menuNotice != null)
-                menuNotice.text = SaveSystem.Message.Length > 0 ? SaveSystem.Message : "Guided: no timer, highlights and hints.   Evaluation: " + Mathf.RoundToInt(timer.durationSeconds) + " s timer, no hints.";
+                menuNotice.text = UiStyle.Icon("info", UiStyle.WarningText) + "   " + (SaveSystem.Message.Length > 0 ? SaveSystem.Message :
+                    "<color=" + UiStyle.GuidedText + "><b>Guided</b></color>: no timer, highlights and hints.    <color=" + UiStyle.EvaluationText + "><b>Evaluation</b></color>: " + Mathf.RoundToInt(timer.durationSeconds) + " s timer, no hints.");
             npc.SetMood(NpcReaction.Mood.Hurt);
             npc.Say("Ow... my arm! Can you help me?", 6f);
         }
@@ -198,7 +225,9 @@ namespace SplintIt
             if (ragdoll != null)
             {
                 // shove roughly toward the player's side so the friend slumps against the log
-                Vector3 shove = (npc != null ? -npc.transform.forward : Vector3.back) + Vector3.down * 0.3f;
+                Vector3 facing = npc != null ? npc.transform.forward : Vector3.forward;
+                bool forwardFall = ragdoll.animator != null && ragdoll.fallForward;
+                Vector3 shove = (forwardFall ? facing : -facing) + Vector3.down * 0.3f;
                 ragdoll.Collapse(shove);
                 Feedback.Play(Sfx.Fail);
                 Feedback.Haptic(0.5f, 0.15f);
@@ -211,6 +240,17 @@ namespace SplintIt
             // zones line up with the arm the player works on (the rest of the body stays collapsed / poke-able)
             if (ragdoll != null) ragdoll.RestInjuredArm();
 
+            if (ragdoll != null && ragdoll.RecoverDuration > 0f)
+            {
+                yield return new WaitForSeconds(ragdoll.RecoverDuration);
+                float settle = 0.5f;
+                while (!ragdoll.Recovered && settle > 0f)
+                {
+                    settle -= Time.deltaTime;
+                    yield return null;
+                }
+            }
+
             BeginPlay(mode);
         }
 
@@ -222,6 +262,8 @@ namespace SplintIt
             state = FlowState.Playing;
             SetPanels(false, true, false, false);
             if (hintButton != null) hintButton.interactable = mode == GameMode.Guided;
+            UiStyle.Accent(objectiveText, mode == GameMode.Guided ? UiStyle.Guided : UiStyle.Evaluation,
+                mode == GameMode.Guided ? UiStyle.Icon("list") + "  GUIDED PRACTICE" : UiStyle.Icon("clock") + "  EVALUATION");
             npc.SetMood(NpcReaction.Mood.Hurt);
             npc.Say(mode == GameMode.Guided ? "Thanks for helping. Take your time." : "It really hurts... please hurry!", 5f);
             if (toastText != null) toastText.text = "";
@@ -237,33 +279,77 @@ namespace SplintIt
         {
             if (state != FlowState.Playing) return;
             var r = build.Evaluate(timedOut);
+            r.assisted = PanicMode.Assisted;
             build.EndRound();
             state = FlowState.Result;
-            if (r.mode == GameMode.Evaluation) SaveSystem.RecordEvaluation(r, scenarioName);
+            if (r.mode == GameMode.Evaluation) SaveSystem.RecordEvaluation(r, scenario != null && !string.IsNullOrEmpty(scenario.id) ? scenario.id : scenarioName);
             ShowResult(r);
             SetPanels(false, false, true, false);
             Feedback.Play(r.success ? Sfx.Success : Sfx.Fail);
             Feedback.Haptic(0.6f, 0.2f);
+            if (r.success && ragdoll != null) ragdoll.PlayRelieved();
             npc.SetMood(r.success ? NpcReaction.Mood.Relieved : NpcReaction.Mood.Hurt);
             npc.Say(r.success ? "Thank you! That feels so much better." : "It still hurts... let's try again.", 6f);
         }
 
         void ShowResult(EvaluationResult r)
         {
-            resultTitle.text = r.success ? "Arm stabilized!" : (r.timedOut ? "Time is up" : "Splint not complete yet");
+            resultTitle.text = r.success ? UiStyle.Icon("check", UiStyle.SuccessText) + "  Arm stabilized!"
+                : (r.timedOut ? UiStyle.Icon("clock", UiStyle.DangerText) + "  Time is up" : UiStyle.Icon("warn", UiStyle.WarningText) + "  Splint not complete yet");
+            UiStyle.Accent(resultTitle, r.success ? UiStyle.Success : (r.timedOut ? UiStyle.Danger : UiStyle.Warning), null);
             var sb = new StringBuilder();
-            sb.AppendLine("Scenario: " + scenarioName + "    Mode: " + r.mode);
             int t = Mathf.FloorToInt(r.secondsUsed);
-            sb.Append("Time: " + (t / 60).ToString("00") + ":" + (t % 60).ToString("00") + "    Mistakes: " + r.mistakes);
-            if (r.mode == GameMode.Evaluation && r.success) sb.Append("    Stars: " + r.stars + "/3");
-            if (r.mode == GameMode.Guided) sb.Append("    Hints used: " + r.hintsUsed);
-            sb.AppendLine();
-            if (r.mode == GameMode.Guided) sb.AppendLine("Guided practice is not saved as an evaluation record.");
-            if (r.passed.Count > 0) { sb.AppendLine("\nDone right:"); foreach (var s in r.passed) sb.AppendLine("  + " + s); }
-            if (r.problems.Count > 0) { sb.AppendLine("\nTo fix:"); foreach (var s in r.problems) sb.AppendLine("  - " + s); }
-            if (r.nextSteps.Count > 0) { sb.AppendLine("\nNext time:"); foreach (var s in r.nextSteps) sb.AppendLine("  > " + s); }
+            sb.Append("<color=").Append(UiStyle.MutedText).Append(">").Append(scenarioName).Append("  ·  ")
+              .Append(r.mode == GameMode.Guided ? "Guided practice" : "Evaluation").Append("</color>");
+            if (r.assisted) sb.Append("  <b><color=").Append(UiStyle.WarningText).Append(">ASSISTED</color></b>");
+            else if (PanicMode.StartedWithPanic && PanicMode.Enabled) sb.Append("  <b><color=").Append(UiStyle.DangerText).Append(">PANIC MODE</color></b>");
+            sb.Append('\n');
+            sb.Append(UiStyle.Icon("clock", UiStyle.MutedText)).Append(" <b>").Append((t / 60).ToString("00")).Append(":").Append((t % 60).ToString("00")).Append("</b>");
+            sb.Append("      ").Append(UiStyle.Icon("cross", UiStyle.MutedText)).Append(" Mistakes <b>").Append(r.mistakes).Append("</b>");
+            if (r.mode == GameMode.Guided) sb.Append("      ").Append(UiStyle.Icon("info", UiStyle.MutedText)).Append(" Hints used <b>").Append(r.hintsUsed).Append("</b>");
+            sb.Append('\n');
+            if (r.mode == GameMode.Evaluation)
+                sb.Append("<size=140%>").Append(UiStyle.Stars(r.success ? r.stars : 0, 3)).Append("</size>  <b>").Append(r.success ? r.stars : 0).Append(" / 3 stars</b>\n");
+            else
+                sb.Append("<size=85%><i><color=").Append(UiStyle.MutedText).Append(">Guided practice is not saved as an evaluation record.</color></i></size>\n");
+            AppendSection(sb, r.passed, "DONE RIGHT", "check", UiStyle.SuccessText);
+            AppendSection(sb, r.problems, "TO FIX", "warn", UiStyle.WarningText);
+            AppendSection(sb, r.nextSteps, "NEXT TIME", "next", UiStyle.InfoText);
             resultBody.text = sb.ToString();
             if (otherModeLabel != null) otherModeLabel.text = lastMode == GameMode.Guided ? "TRY EVALUATION" : "BACK TO GUIDED";
+        }
+
+        static void AppendSection(StringBuilder sb, System.Collections.Generic.List<string> items, string title, string icon, string hex)
+        {
+            if (items.Count == 0) return;
+            sb.Append("\n<size=78%><b><color=").Append(hex).Append(">").Append(title).Append("</color></b></size>\n");
+            foreach (var s in items) sb.Append(UiStyle.Bullet(icon, hex, s)).Append('\n');
+        }
+
+        static string FormatObjective(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            if (raw.Length > 5 && raw[1] == '/' && char.IsDigit(raw[0]) && char.IsDigit(raw[2]))
+                return "<size=62%><color=" + UiStyle.MutedText + ">STEP " + raw[0] + " OF " + raw[2] + "</color></size>\n" + raw.Substring(3).Trim();
+            return raw;
+        }
+
+        static string FormatChecklist(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            var sb = new StringBuilder();
+            foreach (var line0 in raw.Split('\n'))
+            {
+                string line = line0.TrimEnd('\r');
+                if (line.Length == 0) continue;
+                bool done = line.StartsWith("[x]");
+                bool box = line.StartsWith("[x] ") || line.StartsWith("[ ] ");
+                string label = box ? line.Substring(4) : line;
+                if (sb.Length > 0) sb.Append('\n');
+                if (done) sb.Append(UiStyle.Icon("check", UiStyle.SuccessText)).Append("<indent=1.5em><color=#B9F3CF>").Append(label).Append("</color></indent>");
+                else sb.Append(UiStyle.Icon("todo", UiStyle.FaintText)).Append("<indent=1.5em>").Append(label).Append("</indent>");
+            }
+            return sb.ToString();
         }
 
         void SetPanels(bool menu, bool round, bool result, bool pause)
@@ -278,10 +364,11 @@ namespace SplintIt
 
         void RefreshRoundUI()
         {
-            if (objectiveText != null) objectiveText.text = build.GetObjective();
-            if (checklistText != null) checklistText.text = build.GetChecklistText();
+            if (objectiveText != null) objectiveText.text = FormatObjective(build.GetObjective());
+            if (checklistText != null) checklistText.text = FormatChecklist(build.GetChecklistText());
             if (statusText != null)
-                statusText.text = "Mistakes: " + build.Mistakes + (build.Mode == GameMode.Guided ? "     Hints used: " + build.HintsUsed : "");
+                statusText.text = UiStyle.Icon("cross", UiStyle.MutedText) + " Mistakes <b>" + build.Mistakes + "</b>" +
+                    (build.Mode == GameMode.Guided ? "        " + UiStyle.Icon("info", UiStyle.MutedText) + " Hints used <b>" + build.HintsUsed + "</b>" : "");
             int step = build.CurrentStepIndex;
             if (state == FlowState.Playing && step > lastStep && step < NpcLines.Length) npc.Say(NpcLines[step]);
             lastStep = step;
@@ -290,14 +377,21 @@ namespace SplintIt
         void ShowHint()
         {
             if (state != FlowState.Playing) return;
-            OnToast("Hint: " + build.GetHint(), true);
+            ShowToast(UiStyle.Icon("info", UiStyle.InfoText) + "  <b>Hint:</b> " + build.GetHint(), UiStyle.Guided);
         }
 
         void OnToast(string message, bool positive)
         {
+            ShowToast((positive ? UiStyle.Icon("check", UiStyle.SuccessText) : UiStyle.Icon("warn", UiStyle.WarningText)) + "  " + message,
+                positive ? UiStyle.Success : UiStyle.Warning);
+        }
+
+        void ShowToast(string text, Color tone)
+        {
             if (toastText == null) return;
-            toastText.text = (positive ? "[OK] " : "[!] ") + message;
+            toastText.text = text;
             toastUntil = Time.unscaledTime + 5f;
+            UiStyle.Accent(toastText, tone, null);
         }
 
         // ------------------------------------------------------------------ pause / tracking / comfort

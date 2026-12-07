@@ -61,7 +61,7 @@ namespace SplintIt
             Poke(args.interactorObject, 1.6f);
         }
 
-        void Poke(IXRInteractor interactor, float scale = 1f)
+        void Poke(UnityEngine.XR.Interaction.Toolkit.Interactors.IXRInteractor interactor, float scale = 1f)
         {
             if (body == null || body.isKinematic) return;           // pinned limb absorbs it
             if (interactable != null && interactable.isSelected) return;   // held item: no shove

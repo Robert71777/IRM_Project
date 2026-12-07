@@ -1,0 +1,118 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 160f7a8dc1a31b942942d49aaa07ba71, type: 3}
+  m_Name: SplintItAudioLibrary
+  m_EditorClassIdentifier: SplintIt.Runtime::SplintIt.AudioLibrary
+  sfx:
+  - id: 0
+    clip: {fileID: 8300000, guid: d3f6206a1e2fe964fbd12c27c5d3d731, type: 3}
+    volume: 0.35
+  - id: 6
+    clip: {fileID: 8300000, guid: 457b507f1a1425e4c885cc17f833478d, type: 3}
+    volume: 0.45
+  - id: 1
+    clip: {fileID: 8300000, guid: 1137ef96b4e78b54f9fcb88e9e7ff448, type: 3}
+    volume: 0.42
+  - id: 2
+    clip: {fileID: 8300000, guid: 883b90cdc67285743a81c8428e300d0d, type: 3}
+    volume: 0.4
+  - id: 3
+    clip: {fileID: 8300000, guid: f879863ca9cf7ab4a9fc300375edfcdd, type: 3}
+    volume: 0.5
+  - id: 4
+    clip: {fileID: 8300000, guid: 3b713291d7288e246b62c16f825e4e72, type: 3}
+    volume: 0.42
+  - id: 5
+    clip: {fileID: 8300000, guid: 6192e7fb4dac89847baece7045944745, type: 3}
+    volume: 0.22
+  - id: 7
+    clip: {fileID: 8300000, guid: c422f72febfc92d4ba33206ec5b3608e, type: 3}
+    volume: 0.4
+  - id: 8
+    clip: {fileID: 8300000, guid: fb446c86751cb79468b129ecd3248dd2, type: 3}
+    volume: 0.32
+  - id: 9
+    clip: {fileID: 8300000, guid: f209e8d43031b9e47b6b675c115c4a7a, type: 3}
+    volume: 0.45
+  - id: 10
+    clip: {fileID: 8300000, guid: b7f1d3a728891fa4eaed1874c2b165a2, type: 3}
+    volume: 0.45
+  - id: 11
+    clip: {fileID: 8300000, guid: 3a1871264b1a2f14dba4fd1894c7dd67, type: 3}
+    volume: 0.45
+  voices:
+  - key: help
+    text: Ow... my arm! Can you help me?
+    clip: {fileID: 8300000, guid: bb583812b8d7dd446a86e4b69045ac13, type: 3}
+  - key: whoa
+    text: Whoa-!
+    clip: {fileID: 8300000, guid: af75ac45cc9902744a3cfa41fa70d226, type: 3}
+  - key: collapse
+    text: Aah! My arm...
+    clip: {fileID: 8300000, guid: d34710a0230e38247a83fab6c4bd1328, type: 3}
+  - key: briefing
+    text: I slipped... my arm hurts. I can't move it.
+    clip: {fileID: 8300000, guid: 6792b7524af17ce4cbd944c6c354f9c4, type: 3}
+  - key: start_guided
+    text: Thanks for helping. Take your time.
+    clip: {fileID: 8300000, guid: 0e5265f1a5799ac46a33fe09f6b538bb, type: 3}
+  - key: start_eval
+    text: It really hurts... please hurry!
+    clip: {fileID: 8300000, guid: 51e8295d5364aaa4d84ffad09a8ad9c0, type: 3}
+  - key: step_support
+    text: Okay, that gives my arm something firm.
+    clip: {fileID: 8300000, guid: 4e2e4aab22675694d8e3c679318c6056, type: 3}
+  - key: step_padding
+    text: That's softer. Better!
+    clip: {fileID: 8300000, guid: fec8bd0fff5bf0e4d894ff62c2026e31, type: 3}
+  - key: step_straps
+    text: Almost there... hold it snug.
+    clip: {fileID: 8300000, guid: 94fe57e84e1f660478a3502ed8075253, type: 3}
+  - key: step_done
+    text: That feels steady. Can you check it?
+    clip: {fileID: 8300000, guid: ac165986d77e96b4f9054bd80a0ba6b0, type: 3}
+  - key: thanks
+    text: Thank you! That feels so much better.
+    clip: {fileID: 8300000, guid: a28261b57074f2144b910f0519ee61e6, type: 3}
+  - key: fail
+    text: It still hurts... let's try again.
+    clip: {fileID: 8300000, guid: cb214149df1575546b8a02d0b29a08df, type: 3}
+  - key: pain_1
+    text: Ouch! Careful...
+    clip: {fileID: 8300000, guid: c763b26d9e6d0a04ba76fd9cd7541d26, type: 3}
+  - key: pain_2
+    text: Ow, that hurts!
+    clip: {fileID: 8300000, guid: d78c8639a84e5f24a902deeb404025da, type: 3}
+  - key: pain_3
+    text: Easy... please be gentle.
+    clip: {fileID: 8300000, guid: afd1b41948b84de4e986c873076291ed, type: 3}
+  - key: hint_support
+    text: Find something stiff to keep my arm straight.
+    clip: {fileID: 8300000, guid: 945356a854f5dbb4ebc93853964c5e26, type: 3}
+  - key: hint_padding
+    text: Put something soft on it first, please.
+    clip: {fileID: 8300000, guid: 49ea3a25083b4834b8c790a64d93d5a6, type: 3}
+  - key: hint_straps
+    text: Now tie it, above and below where it hurts.
+    clip: {fileID: 8300000, guid: cd26b1400c6bd194cb270a7a7863274d, type: 3}
+  - key: hint_check
+    text: I think it's ready. Can you check it?
+    clip: {fileID: 8300000, guid: 3a92c5dc5623e5143a1f8ac2aaab4865, type: 3}
+  forest: {fileID: 8300000, guid: b74e8afe1731564438d1182d7c8a285b, type: 3}
+  park: {fileID: 8300000, guid: a56442b9f898a8742ae2430515369836, type: 3}
+  road: {fileID: 8300000, guid: 1b948138e9b121943a9e58ce51a18ef4, type: 3}
+  menuMusic: {fileID: 8300000, guid: c5de8cfcfa3c8fd4fab1db8ff6c599c5, type: 3}
+  heartbeat: {fileID: 8300000, guid: cbfbab17680b35e4d9626366fdb98eec, type: 3}
+  ambientVolume: 0.45
+  musicVolume: 0.22
+  voiceVolume: 0.9
+  vignetteMaterial: {fileID: 2100000, guid: dbd6b1bae414b34459ce741263007ece, type: 2}

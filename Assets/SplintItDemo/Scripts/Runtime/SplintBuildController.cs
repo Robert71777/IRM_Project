@@ -28,6 +28,7 @@ namespace SplintIt
         public const int RequiredStraps = 2;
         [Tooltip("Stars: 3 needs no mistakes and at least this fraction of time left.")]
         public float threeStarTimeFraction = 0.40f;
+        public float minSupportLength = 0.26f;
 
         // ---- events the UI listens to ----
         public event Action ProgressChanged;
@@ -187,9 +188,17 @@ namespace SplintIt
             }
 
             // support orientation must roughly follow the forearm
+            if (zone.kind == ZoneKind.Support && item.length > 0f && item.length < minSupportLength)
+            {
+                Mistake(item.displayName + " is too short: the support must reach from the elbow to past the wrist.");
+                ReturnToPrep(item);
+                return;
+            }
             if (zone.kind == ZoneKind.Support && !zone.OrientationOk(item))
             {
-                item.AlignLengthTo(zone.transform.forward);
+                Mistake("The support must run along the forearm, from the elbow to the wrist, not across it.");
+                ReturnToPrep(item);
+                return;
             }
 
             // occupy the zone, snap neatly
@@ -310,10 +319,10 @@ namespace SplintIt
             // next-step guidance always actionable
             if (!r.success)
             {
-                if (!SupportPlaced) r.nextSteps.Add("Start with the Branch: lay it along the forearm.");
+                if (!SupportPlaced) r.nextSteps.Add("Start with the " + RoleName(ItemRole.RigidSupport, "support") + ": lay it along the forearm.");
                 else if (!SupportOriented) r.nextSteps.Add("Rotate the support so it runs along the arm (within ~35 deg).");
-                else if (!PaddingPlaced) r.nextSteps.Add("Put the Jacket on the arm as padding before the straps.");
-                else if (!AllStrapsSecured) r.nextSteps.Add("Place the Belt and Scarf on the two strap spots and hold each still ~1 s.");
+                else if (!PaddingPlaced) r.nextSteps.Add("Put the " + RoleName(ItemRole.Padding, "padding") + " on the arm as padding before the straps.");
+                else if (!AllStrapsSecured) r.nextSteps.Add("Place the " + StrapNames(" and ") + " on the two strap spots and hold each still ~1 s.");
             }
 
             r.stars = Stars(r);
@@ -322,10 +331,15 @@ namespace SplintIt
 
         int Stars(EvaluationResult r)
         {
-            if (Mode != GameMode.Evaluation || !r.success) return 0;
             float frac = (timer != null && timer.durationSeconds > 0f) ? timer.Remaining / timer.durationSeconds : 0f;
-            if (r.mistakes == 0 && frac >= threeStarTimeFraction) return 3;
-            if (r.mistakes <= 2) return 2;
+            return ComputeStars(Mode, r.success, r.mistakes, frac, threeStarTimeFraction);
+        }
+
+        public static int ComputeStars(GameMode mode, bool success, int mistakes, float remainingFraction, float threeStarTimeFraction)
+        {
+            if (mode != GameMode.Evaluation || !success) return 0;
+            if (mistakes == 0 && remainingFraction >= threeStarTimeFraction) return 3;
+            if (mistakes <= 2) return 2;
             return 1;
         }
 
@@ -363,9 +377,9 @@ namespace SplintIt
             ProgressChanged?.Invoke();
             switch (CurrentStepIndex)
             {
-                case 0: return "The Branch is stiff and long - lay it along the forearm.";
-                case 1: return "The Jacket is soft - drape it over the arm as padding.";
-                case 2: return "Use the Belt and the Scarf on the two marked spots; hold each still a moment.";
+                case 0: return "The " + RoleName(ItemRole.RigidSupport, "support") + " is stiff and long - lay it along the forearm.";
+                case 1: return "The " + RoleName(ItemRole.Padding, "padding") + " is soft - drape it over the arm as padding.";
+                case 2: return "Use the " + StrapNames(" and the ") + " on the two marked spots; hold each still a moment.";
                 default: return "Everything is in place - press CHECK SPLINT.";
             }
         }
@@ -485,6 +499,19 @@ namespace SplintIt
         string ExplainBad(SplintItem item)
         {
             return string.IsNullOrEmpty(item.whyNotSuitable) ? "it is not suitable for a splint." : item.whyNotSuitable;
+        }
+
+        string RoleName(ItemRole role, string fallback)
+        {
+            foreach (var it in Items()) if (it.role == role) return it.displayName;
+            return fallback;
+        }
+
+        string StrapNames(string joiner)
+        {
+            var names = new List<string>();
+            foreach (var it in Items()) if (it.role == ItemRole.Strap) names.Add(it.displayName);
+            return names.Count > 0 ? string.Join(joiner, names) : "straps";
         }
 
         IEnumerable<SplintItem> Items()

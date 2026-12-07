@@ -20,6 +20,8 @@ namespace SplintIt
             public int bestStars;
             public int fewestMistakes = int.MaxValue;
             public int plays;
+            public int assistedPlays;
+            public bool lastAssisted;
         }
 
         [Serializable]
@@ -48,7 +50,18 @@ namespace SplintIt
 
         static bool loaded;
 
-        static string FilePath => Path.Combine(Application.persistentDataPath, "splintit_save.json");
+        internal static string PathOverride;
+
+        static string FilePath => PathOverride ?? Path.Combine(Application.persistentDataPath, "splintit_save.json");
+
+        internal static void ResetState(string pathOverride)
+        {
+            PathOverride = pathOverride;
+            loaded = false;
+            Temporary = false;
+            Message = "";
+            Data = new SaveData();
+        }
 
         public static void Load()
         {
@@ -108,7 +121,9 @@ namespace SplintIt
             }
 
             rec.plays++;
-            if (result.success)
+            rec.lastAssisted = result.assisted;
+            if (result.assisted) rec.assistedPlays++;
+            if (result.success && !result.assisted)
             {
                 rec.completed = true;
                 if (result.secondsUsed < rec.bestTime) rec.bestTime = result.secondsUsed;

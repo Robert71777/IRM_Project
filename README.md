@@ -35,3 +35,24 @@ Am adăugat o cutscenă de prăbușire a prietenului rănit (ragdoll) la începu
 - **Ajustări `NpcReaction`**: Am adăugat `SetSwayEnabled(bool)` pentru a opri legănarea idle cât timp corpul este un ragdoll activ (fizica preia controlul membrelor) și a o reactiva când NPC-ul revine în picioare.
 
 - **Parametri de reglaj**: durata cutscenei = `DemoFlow.collapseSeconds`; forța căderii = `RagdollController.collapseShove`; forța împingerii membrelor = `Pokeable.pushStrength`. Brațul rănit rămâne gri/placeholder, fără elemente grafice de tip gore.
+## Progres săptămâna 9:
+
+Am urmat pașii din prezentarea de la mijlocul semestrului: NPC 3D animat, tutorial, scenarii noi, audio și panic mode, testare, plus o lustruire vizuală completă. Rezumatul modificărilor:
+
+- **Upgrade și randare**: Proiectul este acum pe Unity 6000.6 (XRI 3.6, OpenXR 1.18, XR Hands, ProBuilder, Timeline). Pachetele AR au fost scoase, aplicația este doar VR. Randarea folosește URP cu două profile: `URP_Quest` (fără HDR, umbre simple) pentru nivelurile de calitate mici și `URP_PC` (HDR, umbre moi) pentru cele mari, cu post-processing per scenariu (tonemapping, bloom ușor, corecție de culoare).
+
+- **NPC 3D animat (Mixamo)**: Prietenul rănit este un personaj humanoid riggat, cu animații de stat în picioare ținându-se de braț, așezat și „thumbs up” la final. Ragdoll-ul rulează pe oasele scheletului: prietenul cade peste buștean, apoi se ridică lin în șezut. Brațul rănit este ținut cu IK, iar `ArmZoneAligner` aliniază zonele de plasare pe antebrațul real.
+
+- **Scenarii noi (Parc și Pană auto)**: Scena este construită dintr-un pipeline comun (`SplintIt > Build All Scenes`). În Parc, prietenul stă pe bancă, iar materialele sunt o scândură, un prosop, un șiret și o curea. La Pană auto, prietenul stă pe marginea portbagajului, iar materialele sunt o revistă rulată, un tricou, o chingă de remorcare și o curea. Fiecare scenariu are distractorii și textele lui (`ScenarioInfo`).
+
+- **Tutorial complet**: O scenă separată cu un braț de antrenament și 10 pași (selectare, apucare, ținere, rotire, două mâini, eliberare, suport, padding, curea, evaluare), cu contur pe obiect, indicator de pas, Repetă și Skip. Tutorialul pornește automat la prima lansare și apare ca buton TUTORIAL în meniu.
+
+- **Audio și panic mode**: Sunetele și ambientul (pădure, parc, drum, muzică de meniu) sunt generate procedural. NPC-ul are replici vocale sincronizate cu subtitrările. Panic mode se activează explicit și are efecte reglabile din pauză: puls, sunet înăbușit, vignetă și mai puține hint-uri. Dacă jucătorul reduce efectele, runda este marcată „asistată” și nu intră în recorduri.
+
+- **Reguli mai realiste pentru suport**: Suportul trebuie așezat de-a lungul antebrațului, de la cot până după încheietură. Dacă este pus de-a curmezișul (peste 35°) sau este prea scurt, se numără greșeală și se întoarce pe masa de pregătire. Am reparat și o problemă prin care obiectele trimise înapoi pe masă rămâneau pe loc.
+
+- **Lustruire vizuală**: Am adăugat teren cu potecă, lac, cer stilizat, munți în ceață și lumină caldă. Obiectele, mesele și bușteanul sunt modele low-poly, iar contururile de ghidaj sunt translucide și pulsează. Interfața are panouri rotunjite, iconițe, stele și stări clare pentru timer.
+
+- **Testare**: 69 de teste automate (EditMode + PlayMode) pentru ordinea pașilor, greșeli, toleranța suportului, fixarea curelelor, stele, timer și salvare (inclusiv fișier corupt). Video-ul demo se poate regenera din `SplintIt > Record Demo Video` (Unity Recorder).
+
+yt link:https://youtu.be/ndC8YEP6fR4
