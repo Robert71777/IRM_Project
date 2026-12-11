@@ -1,0 +1,1515 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55d4a8de049bd6e4c957909176745b18, type: 3}
+  m_Name: VoiceLipSync
+  m_EditorClassIdentifier: SplintIt.Runtime::SplintIt.VoiceLipSyncData
+  tracks:
+  - key: help
+    clip: {fileID: 8300000, guid: bb583812b8d7dd446a86e4b69045ac13, type: 3}
+    duration: 2.4086666
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.199
+      shape: 0
+    - time: 0.21
+      shape: 4
+    - time: 0.41
+      shape: 3
+    - time: 0.49
+      shape: 1
+    - time: 0.6
+      shape: 3
+    - time: 0.72
+      shape: 2
+    - time: 0.79
+      shape: 4
+    - time: 0.86
+      shape: 2
+    - time: 0.93
+      shape: 1
+    - time: 1.12
+      shape: 3
+    - time: 1.19
+      shape: 2
+    - time: 1.4
+      shape: 0
+    - time: 1.52
+      shape: 2
+    - time: 1.76
+      shape: 3
+    - time: 1.83
+      shape: 8
+    - time: 1.9
+      shape: 1
+    - time: 2.05
+      shape: 2
+    - time: 2.19
+      shape: 0
+    source: rhubarb
+    spoken: Ahh...  my arm.  Mate, can you help me?
+    samples: 115616
+    breathEnd: 0.199
+  - key: help_b
+    clip: {fileID: 8300000, guid: b947c89a5994cfb45a5d4bfbd5189d93, type: 3}
+    duration: 3.984729
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.39325
+      shape: 0
+    - time: 0.51
+      shape: 2
+    - time: 1.15
+      shape: 1
+    - time: 1.23
+      shape: 3
+    - time: 1.3
+      shape: 2
+    - time: 1.36
+      shape: 4
+    - time: 1.43
+      shape: 1
+    - time: 1.49
+      shape: 2
+    - time: 1.55
+      shape: 1
+    - time: 1.6
+      shape: 2
+    - time: 1.67
+      shape: 1
+    - time: 1.74
+      shape: 5
+    - time: 1.86
+      shape: 2
+    - time: 2.69
+      shape: 3
+    - time: 2.82
+      shape: 2
+    - time: 2.89
+      shape: 4
+    - time: 3.2
+      shape: 3
+    - time: 3.28
+      shape: 2
+    - time: 3.59
+      shape: 5
+    - time: 3.66
+      shape: 6
+    - time: 3.73
+      shape: 0
+    source: rhubarb
+    spoken: Ow, ow...  my arm's proper killing me.  Help us out, bruv?
+    samples: 191267
+    breathEnd: 0.39325
+  - key: help_c
+    clip: {fileID: 8300000, guid: b3bafb8ebb2c0c14b98dfb329ac875b7, type: 3}
+    duration: 2.852354
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.1969375
+      shape: 0
+    - time: 0.25
+      shape: 2
+    - time: 0.81
+      shape: 1
+    - time: 0.89
+      shape: 3
+    - time: 0.96
+      shape: 2
+    - time: 1.03
+      shape: 4
+    - time: 1.17
+      shape: 2
+    - time: 1.24
+      shape: 1
+    - time: 1.33
+      shape: 0
+    - time: 1.69
+      shape: 2
+    - time: 1.91
+      shape: 3
+    - time: 1.98
+      shape: 8
+    - time: 2.05
+      shape: 1
+    - time: 2.2
+      shape: 2
+    - time: 2.7
+      shape: 0
+    source: rhubarb
+    spoken: Oi, mate!  My arm...  can you help me, yeah?
+    samples: 136913
+    breathEnd: 0.1969375
+  - key: whoa
+    clip: {fileID: 8300000, guid: af75ac45cc9902744a3cfa41fa70d226, type: 3}
+    duration: 1.06075
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 6
+    - time: 0.1
+      shape: 5
+    - time: 0.16
+      shape: 2
+    - time: 0.37
+      shape: 6
+    - time: 0.51
+      shape: 5
+    - time: 0.65
+      shape: 6
+    - time: 0.79
+      shape: 0
+    source: rhubarb
+    spoken: Whoa, whoa!
+    samples: 50916
+    breathEnd: 0
+  - key: collapse
+    clip: {fileID: 8300000, guid: d34710a0230e38247a83fab6c4bd1328, type: 3}
+    duration: 1.7654166
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.20152083
+      shape: 0
+    - time: 0.25
+      shape: 2
+    - time: 0.52
+      shape: 1
+    - time: 0.61
+      shape: 3
+    - time: 0.68
+      shape: 2
+    - time: 0.96
+      shape: 1
+    - time: 1.12
+      shape: 3
+    - time: 1.45
+      shape: 2
+    - time: 1.59
+      shape: 0
+    source: rhubarb
+    spoken: Ahh!  My arm, man...
+    samples: 84740
+    breathEnd: 0.20152083
+  - key: collapse_b
+    clip: {fileID: 8300000, guid: 6cf31a8addceeff4b83838153123c7e5, type: 3}
+    duration: 1.9995416
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.2146875
+      shape: 0
+    - time: 0.26
+      shape: 3
+    - time: 0.38
+      shape: 2
+    - time: 0.52
+      shape: 4
+    - time: 0.9
+      shape: 3
+    - time: 0.98
+      shape: 2
+    - time: 1.29
+      shape: 3
+    - time: 1.5
+      shape: 2
+    - time: 1.57
+      shape: 1
+    - time: 1.68
+      shape: 2
+    - time: 1.81
+      shape: 0
+    source: rhubarb
+    spoken: Ahh!  Nah, nah...  my arm...
+    samples: 95978
+    breathEnd: 0.2146875
+  - key: briefing
+    clip: {fileID: 8300000, guid: 6792b7524af17ce4cbd944c6c354f9c4, type: 3}
+    duration: 4.2195835
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.4005625
+      shape: 0
+    - time: 0.49
+      shape: 3
+    - time: 0.58
+      shape: 2
+    - time: 0.86
+      shape: 1
+    - time: 0.97
+      shape: 2
+    - time: 1.48
+      shape: 1
+    - time: 1.59
+      shape: 3
+    - time: 1.65
+      shape: 2
+    - time: 1.7
+      shape: 4
+    - time: 1.77
+      shape: 1
+    - time: 1.83
+      shape: 2
+    - time: 1.89
+      shape: 1
+    - time: 1.94
+      shape: 2
+    - time: 2.02
+      shape: 1
+    - time: 2.09
+      shape: 5
+    - time: 2.17
+      shape: 2
+    - time: 3.03
+      shape: 3
+    - time: 3.45
+      shape: 2
+    - time: 3.52
+      shape: 1
+    - time: 3.6
+      shape: 6
+    - time: 3.72
+      shape: 7
+    - time: 3.79
+      shape: 2
+    - time: 4.07
+      shape: 0
+    source: rhubarb
+    spoken: I slipped, innit...  my arm's proper killing me.  I can't move it.
+    samples: 202540
+    breathEnd: 0.4005625
+  - key: briefing_b
+    clip: {fileID: 8300000, guid: 411f6946f53565a4bb99642c0ba0ab4a, type: 3}
+    duration: 5.106146
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.407
+      shape: 0
+    - time: 0.52
+      shape: 2
+    - time: 0.59
+      shape: 4
+    - time: 1.17
+      shape: 3
+    - time: 1.25
+      shape: 2
+    - time: 1.7
+      shape: 4
+    - time: 1.77
+      shape: 2
+    - time: 1.84
+      shape: 1
+    - time: 2.04
+      shape: 2
+    - time: 2.62
+      shape: 3
+    - time: 2.69
+      shape: 2
+    - time: 3.03
+      shape: 1
+    - time: 3.11
+      shape: 5
+    - time: 3.39
+      shape: 3
+    - time: 3.46
+      shape: 2
+    - time: 3.93
+      shape: 3
+    - time: 4.35
+      shape: 2
+    - time: 4.42
+      shape: 1
+    - time: 4.5
+      shape: 6
+    - time: 4.6
+      shape: 7
+    - time: 4.67
+      shape: 2
+    - time: 4.95
+      shape: 0
+    source: rhubarb
+    spoken: Bruv, I went flying on them rocks...  I think it's broken.  I can't move it.
+    samples: 245095
+    breathEnd: 0.407
+  - key: start_guided
+    clip: {fileID: 8300000, guid: 0e5265f1a5799ac46a33fe09f6b538bb, type: 3}
+    duration: 3.4976041
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.43
+      shape: 0
+    - time: 0.56
+      shape: 2
+    - time: 1.05
+      shape: 4
+    - time: 1.12
+      shape: 1
+    - time: 1.2
+      shape: 2
+    - time: 1.39
+      shape: 7
+    - time: 1.53
+      shape: 3
+    - time: 1.67
+      shape: 1
+    - time: 2.16
+      shape: 3
+    - time: 2.25
+      shape: 2
+    - time: 2.37
+      shape: 3
+    - time: 2.43
+      shape: 5
+    - time: 2.49
+      shape: 2
+    - time: 2.56
+      shape: 3
+    - time: 2.77
+      shape: 2
+    - time: 2.84
+      shape: 1
+    - time: 3
+      shape: 3
+    - time: 3.28
+      shape: 0
+    source: rhubarb
+    spoken: Cheers for stopping, fam...  Take your time, yeah?
+    samples: 167885
+    breathEnd: 0.43
+  - key: start_guided_b
+    clip: {fileID: 8300000, guid: 71b7e4a9f580628458ac7f50d140f9bd, type: 3}
+    duration: 3.212
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.43
+      shape: 0
+    - time: 0.57
+      shape: 6
+    - time: 0.7
+      shape: 3
+    - time: 0.77
+      shape: 8
+    - time: 0.91
+      shape: 3
+    - time: 0.98
+      shape: 7
+    - time: 1.05
+      shape: 2
+    - time: 1.12
+      shape: 3
+    - time: 1.19
+      shape: 2
+    - time: 1.26
+      shape: 7
+    - time: 1.33
+      shape: 1
+    - time: 1.45
+      shape: 2
+    - time: 1.51
+      shape: 7
+    - time: 1.71
+      shape: 0
+    - time: 2.12
+      shape: 3
+    - time: 2.22
+      shape: 5
+    - time: 2.29
+      shape: 6
+    - time: 2.36
+      shape: 2
+    - time: 2.43
+      shape: 3
+    - time: 2.57
+      shape: 2
+    - time: 2.64
+      shape: 3
+    - time: 2.99
+      shape: 0
+    source: rhubarb
+    spoken: You're a lifesaver, bruv...  No rush, yeah?
+    samples: 154176
+    breathEnd: 0.43
+  - key: start_eval
+    clip: {fileID: 8300000, guid: 51e8295d5364aaa4d84ffad09a8ad9c0, type: 3}
+    duration: 3.07825
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.44558334
+      shape: 0
+    - time: 0.54
+      shape: 2
+    - time: 0.71
+      shape: 6
+    - time: 0.78
+      shape: 8
+    - time: 0.85
+      shape: 1
+    - time: 0.93
+      shape: 3
+    - time: 1.02
+      shape: 2
+    - time: 1.23
+      shape: 7
+    - time: 1.3
+      shape: 2
+    - time: 1.37
+      shape: 1
+    - time: 1.49
+      shape: 2
+    - time: 1.56
+      shape: 7
+    - time: 1.77
+      shape: 0
+    - time: 2.13
+      shape: 2
+    - time: 2.3
+      shape: 6
+    - time: 2.37
+      shape: 2
+    - time: 2.51
+      shape: 3
+    - time: 2.86
+      shape: 0
+    source: rhubarb
+    spoken: It's well painful, bruv...  be quick, yeah?
+    samples: 147756
+    breathEnd: 0.44558334
+  - key: start_eval_b
+    clip: {fileID: 8300000, guid: f5cdea7ed4b6ef6449858c7096b18532, type: 3}
+    duration: 2.8431666
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.37922916
+      shape: 0
+    - time: 0.49
+      shape: 1
+    - time: 0.57
+      shape: 3
+    - time: 0.63
+      shape: 2
+    - time: 0.69
+      shape: 1
+    - time: 0.77
+      shape: 6
+    - time: 0.94
+      shape: 2
+    - time: 1.36
+      shape: 1
+    - time: 1.44
+      shape: 2
+    - time: 1.62
+      shape: 5
+    - time: 1.86
+      shape: 2
+    - time: 1.93
+      shape: 3
+    - time: 2
+      shape: 1
+    - time: 2.08
+      shape: 0
+    - time: 2.2
+      shape: 1
+    - time: 2.28
+      shape: 2
+    - time: 2.69
+      shape: 0
+    source: rhubarb
+    spoken: Mate, it's killing me...  hurry up, please!
+    samples: 136472
+    breathEnd: 0.37922916
+  - key: step_support
+    clip: {fileID: 8300000, guid: 4e2e4aab22675694d8e3c679318c6056, type: 3}
+    duration: 3.8877084
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.43
+      shape: 0
+    - time: 0.56
+      shape: 5
+    - time: 0.62
+      shape: 3
+    - time: 0.89
+      shape: 2
+    - time: 1.31
+      shape: 5
+    - time: 1.38
+      shape: 6
+    - time: 1.45
+      shape: 2
+    - time: 1.66
+      shape: 0
+    - time: 2.02
+      shape: 1
+    - time: 2.1
+      shape: 3
+    - time: 2.17
+      shape: 2
+    - time: 2.31
+      shape: 1
+    - time: 2.43
+      shape: 4
+    - time: 2.54
+      shape: 2
+    - time: 2.75
+      shape: 3
+    - time: 2.82
+      shape: 1
+    - time: 2.9
+      shape: 2
+    - time: 3.13
+      shape: 5
+    - time: 3.27
+      shape: 1
+    - time: 3.36
+      shape: 3
+    - time: 3.58
+      shape: 5
+    - time: 3.65
+      shape: 2
+    - time: 3.79
+      shape: 0
+    source: rhubarb
+    spoken: Okay, that's solid...  my arm's got summat firm now.
+    samples: 186610
+    breathEnd: 0.43
+  - key: step_support_b
+    clip: {fileID: 8300000, guid: e7db29ebd26056b49986c1853d9cdcef, type: 3}
+    duration: 3.131375
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.43
+      shape: 0
+    - time: 0.57
+      shape: 3
+    - time: 0.72
+      shape: 2
+    - time: 1.63
+      shape: 1
+    - time: 1.71
+      shape: 2
+    - time: 2.01
+      shape: 5
+    - time: 2.22
+      shape: 6
+    - time: 2.29
+      shape: 2
+    - time: 2.95
+      shape: 0
+    source: rhubarb
+    spoken: Yeah, that's it...  that keeps it straight, innit.
+    samples: 150306
+    breathEnd: 0.43
+  - key: step_padding
+    clip: {fileID: 8300000, guid: fec8bd0fff5bf0e4d894ff62c2026e31, type: 3}
+    duration: 2.608854
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.43
+      shape: 0
+    - time: 0.56
+      shape: 5
+    - time: 0.72
+      shape: 3
+    - time: 0.86
+      shape: 2
+    - time: 1.07
+      shape: 5
+    - time: 1.21
+      shape: 7
+    - time: 1.28
+      shape: 2
+    - time: 1.35
+      shape: 5
+    - time: 1.57
+      shape: 1
+    - time: 1.71
+      shape: 3
+    - time: 1.76
+      shape: 2
+    - time: 1.81
+      shape: 1
+    - time: 1.89
+      shape: 3
+    - time: 2.02
+      shape: 2
+    - time: 2.09
+      shape: 5
+    - time: 2.44
+      shape: 0
+    source: rhubarb
+    spoken: Ahh, that's softer...  Much better.
+    samples: 125225
+    breathEnd: 0.43
+  - key: step_padding_b
+    clip: {fileID: 8300000, guid: 46f022b0512dff348ab077513298773e, type: 3}
+    duration: 2.772375
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.43
+      shape: 0
+    - time: 0.56
+      shape: 2
+    - time: 0.67
+      shape: 3
+    - time: 0.81
+      shape: 2
+    - time: 1.16
+      shape: 1
+    - time: 1.24
+      shape: 3
+    - time: 1.39
+      shape: 2
+    - time: 1.6
+      shape: 3
+    - time: 1.74
+      shape: 1
+    - time: 1.82
+      shape: 2
+    - time: 1.94
+      shape: 6
+    - time: 2.15
+      shape: 3
+    - time: 2.22
+      shape: 5
+    - time: 2.43
+      shape: 6
+    - time: 2.57
+      shape: 0
+    source: rhubarb
+    spoken: Safe...  that padding's helping, you know.
+    samples: 133074
+    breathEnd: 0.43
+  - key: step_straps
+    clip: {fileID: 8300000, guid: 94fe57e84e1f660478a3502ed8075253, type: 3}
+    duration: 2.5155208
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.47
+      shape: 3
+    - time: 0.61
+      shape: 1
+    - time: 0.74
+      shape: 2
+    - time: 0.83
+      shape: 7
+    - time: 1.04
+      shape: 0
+    - time: 1.37
+      shape: 2
+    - time: 1.53
+      shape: 1
+    - time: 1.61
+      shape: 2
+    - time: 1.92
+      shape: 3
+    - time: 2.2
+      shape: 2
+    - time: 2.34
+      shape: 0
+    source: rhubarb
+    spoken: Nearly there, bruv...  keep it snug.
+    samples: 120745
+    breathEnd: 0
+  - key: step_straps_b
+    clip: {fileID: 8300000, guid: 3ec6ab517c5f6e04ca81626c943cb7f8, type: 3}
+    duration: 2.3788958
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 5
+    - time: 0.11
+      shape: 1
+    - time: 0.19
+      shape: 5
+    - time: 0.27
+      shape: 6
+    - time: 0.34
+      shape: 2
+    - time: 0.41
+      shape: 3
+    - time: 1.37
+      shape: 2
+    - time: 1.79
+      shape: 3
+    - time: 2
+      shape: 2
+    - time: 2.21
+      shape: 0
+    source: rhubarb
+    spoken: Almost done, yeah...  nice and snug.
+    samples: 114187
+    breathEnd: 0
+  - key: step_done
+    clip: {fileID: 8300000, guid: ac165986d77e96b4f9054bd80a0ba6b0, type: 3}
+    duration: 3.287375
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.43
+      shape: 0
+    - time: 0.57
+      shape: 2
+    - time: 0.74
+      shape: 7
+    - time: 0.81
+      shape: 2
+    - time: 1.06
+      shape: 1
+    - time: 1.08
+      shape: 2
+    - time: 1.16
+      shape: 1
+    - time: 1.24
+      shape: 5
+    - time: 1.39
+      shape: 2
+    - time: 1.46
+      shape: 3
+    - time: 1.53
+      shape: 2
+    - time: 1.88
+      shape: 0
+    - time: 2.14
+      shape: 2
+    - time: 2.23
+      shape: 3
+    - time: 2.3
+      shape: 2
+    - time: 2.65
+      shape: 3
+    - time: 3
+      shape: 2
+    - time: 3.14
+      shape: 0
+    source: rhubarb
+    spoken: That feels proper steady.  Check it, yeah?
+    samples: 157794
+    breathEnd: 0.43
+  - key: step_done_b
+    clip: {fileID: 8300000, guid: e456246f0a9a69e43baf54abb1723ff5, type: 3}
+    duration: 3.3615417
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.43
+      shape: 0
+    - time: 0.57
+      shape: 2
+    - time: 0.67
+      shape: 4
+    - time: 0.81
+      shape: 2
+    - time: 1.16
+      shape: 4
+    - time: 1.23
+      shape: 8
+    - time: 1.3
+      shape: 2
+    - time: 1.37
+      shape: 3
+    - time: 1.44
+      shape: 4
+    - time: 1.65
+      shape: 5
+    - time: 1.79
+      shape: 3
+    - time: 1.98
+      shape: 2
+    - time: 2.17
+      shape: 6
+    - time: 2.31
+      shape: 2
+    - time: 2.66
+      shape: 5
+    - time: 2.8
+      shape: 6
+    - time: 2.87
+      shape: 7
+    - time: 3.01
+      shape: 5
+    - time: 3.22
+      shape: 0
+    source: rhubarb
+    spoken: Rah, that's solid now.  Can you check it over?
+    samples: 161354
+    breathEnd: 0.43
+  - key: thanks
+    clip: {fileID: 8300000, guid: a28261b57074f2144b910f0519ee61e6, type: 3}
+    duration: 3.4960208
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.63
+      shape: 0
+    - time: 0.8
+      shape: 2
+    - time: 0.97
+      shape: 3
+    - time: 1.04
+      shape: 2
+    - time: 1.18
+      shape: 0
+    - time: 1.37
+      shape: 2
+    - time: 1.63
+      shape: 1
+    - time: 1.77
+      shape: 2
+    - time: 1.89
+      shape: 7
+    - time: 2.14
+      shape: 2
+    - time: 2.43
+      shape: 5
+    - time: 2.51
+      shape: 1
+    - time: 2.57
+      shape: 3
+    - time: 2.63
+      shape: 1
+    - time: 2.71
+      shape: 3
+    - time: 2.89
+      shape: 2
+    - time: 2.96
+      shape: 5
+    - time: 3.31
+      shape: 0
+    source: rhubarb
+    spoken: Safe, cheers bruv!  That's so much better.
+    samples: 167809
+    breathEnd: 0.63
+  - key: thanks_b
+    clip: {fileID: 8300000, guid: c7341b21e992d0045aedead04a9af2bb, type: 3}
+    duration: 3.7804792
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.63
+      shape: 0
+    - time: 0.8
+      shape: 7
+    - time: 0.9
+      shape: 6
+    - time: 1.25
+      shape: 0
+    - time: 1.68
+      shape: 6
+    - time: 1.8
+      shape: 3
+    - time: 1.87
+      shape: 8
+    - time: 2.01
+      shape: 3
+    - time: 2.08
+      shape: 2
+    - time: 2.29
+      shape: 3
+    - time: 2.36
+      shape: 2
+    - time: 2.43
+      shape: 5
+    - time: 2.57
+      shape: 7
+    - time: 2.71
+      shape: 3
+    - time: 2.85
+      shape: 1
+    - time: 2.97
+      shape: 2
+    - time: 3.12
+      shape: 3
+    - time: 3.19
+      shape: 6
+    - time: 3.54
+      shape: 2
+    - time: 3.68
+      shape: 0
+    source: rhubarb
+    spoken: Phew...  you're a lifesaver, fam.  Thank you.
+    samples: 181463
+    breathEnd: 0.63
+  - key: thanks_c
+    clip: {fileID: 8300000, guid: d2a64aed4d917d745bd39ebd143dc787, type: 3}
+    duration: 4.28025
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.63
+      shape: 0
+    - time: 0.8
+      shape: 2
+    - time: 1.24
+      shape: 1
+    - time: 1.35
+      shape: 3
+    - time: 1.43
+      shape: 2
+    - time: 1.5
+      shape: 3
+    - time: 1.57
+      shape: 5
+    - time: 1.78
+      shape: 1
+    - time: 1.86
+      shape: 5
+    - time: 1.91
+      shape: 6
+    - time: 1.95
+      shape: 2
+    - time: 2.3
+      shape: 0
+    - time: 2.75
+      shape: 2
+    - time: 2.92
+      shape: 7
+    - time: 2.99
+      shape: 2
+    - time: 3.2
+      shape: 5
+    - time: 3.34
+      shape: 2
+    - time: 3.48
+      shape: 1
+    - time: 3.56
+      shape: 3
+    - time: 3.73
+      shape: 2
+    - time: 3.8
+      shape: 5
+    - time: 4.08
+      shape: 0
+    source: rhubarb
+    spoken: Cheers, mate, honestly...  that feels loads better.
+    samples: 205452
+    breathEnd: 0.63
+  - key: fail
+    clip: {fileID: 8300000, guid: cb214149df1575546b8a02d0b29a08df, type: 3}
+    duration: 3.2409167
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.44854167
+      shape: 0
+    - time: 0.56
+      shape: 3
+    - time: 0.68
+      shape: 5
+    - time: 0.75
+      shape: 6
+    - time: 0.82
+      shape: 2
+    - time: 1.17
+      shape: 5
+    - time: 1.38
+      shape: 2
+    - time: 1.92
+      shape: 8
+    - time: 1.98
+      shape: 2
+    - time: 2.25
+      shape: 3
+    - time: 2.32
+      shape: 2
+    - time: 2.39
+      shape: 3
+    - time: 2.74
+      shape: 2
+    - time: 2.81
+      shape: 3
+    - time: 2.88
+      shape: 2
+    - time: 3.09
+      shape: 0
+    source: rhubarb
+    spoken: Nah, it still hurts...  let's try again, yeah?
+    samples: 155564
+    breathEnd: 0.44854167
+  - key: fail_b
+    clip: {fileID: 8300000, guid: 06d2579413ae2504695d129481ced821, type: 3}
+    duration: 3.4486458
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.37885416
+      shape: 0
+    - time: 0.46
+      shape: 3
+    - time: 0.73
+      shape: 2
+    - time: 1.01
+      shape: 0
+    - time: 1.25
+      shape: 2
+    - time: 1.75
+      shape: 5
+    - time: 2.02
+      shape: 3
+    - time: 2.28
+      shape: 2
+    - time: 2.36
+      shape: 1
+    - time: 2.44
+      shape: 2
+    - time: 2.65
+      shape: 3
+    - time: 2.72
+      shape: 2
+    - time: 2.79
+      shape: 3
+    - time: 3.28
+      shape: 0
+    source: rhubarb
+    spoken: Ah...  it's still well sore.  Can we try again?
+    samples: 165535
+    breathEnd: 0.37885416
+  - key: pain_1
+    clip: {fileID: 8300000, guid: c763b26d9e6d0a04ba76fd9cd7541d26, type: 3}
+    duration: 2.3524375
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.21797916
+      shape: 0
+    - time: 0.43
+      shape: 7
+    - time: 0.5
+      shape: 2
+    - time: 0.57
+      shape: 8
+    - time: 0.64
+      shape: 3
+    - time: 0.92
+      shape: 7
+    - time: 0.99
+      shape: 2
+    - time: 1.41
+      shape: 6
+    - time: 1.48
+      shape: 3
+    - time: 1.55
+      shape: 8
+    - time: 1.69
+      shape: 2
+    - time: 1.76
+      shape: 5
+    - time: 2.18
+      shape: 0
+    source: rhubarb
+    spoken: Careful, careful!  That's well sore...
+    samples: 112917
+    breathEnd: 0.21797916
+  - key: pain_2
+    clip: {fileID: 8300000, guid: d78c8639a84e5f24a902deeb404025da, type: 3}
+    duration: 1.749
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.21797916
+      shape: 0
+    - time: 0.27
+      shape: 2
+    - time: 0.68
+      shape: 3
+    - time: 0.75
+      shape: 7
+    - time: 0.89
+      shape: 1
+    - time: 0.97
+      shape: 2
+    - time: 1.56
+      shape: 0
+    source: rhubarb
+    spoken: Ow!  Allow it, bruv!
+    samples: 83952
+    breathEnd: 0.21797916
+  - key: pain_3
+    clip: {fileID: 8300000, guid: afd1b41948b84de4e986c873076291ed, type: 3}
+    duration: 2.6391666
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.41408333
+      shape: 0
+    - time: 0.55
+      shape: 3
+    - time: 0.64
+      shape: 2
+    - time: 1.13
+      shape: 3
+    - time: 1.34
+      shape: 0
+    - time: 1.64
+      shape: 2
+    - time: 1.72
+      shape: 3
+    - time: 1.79
+      shape: 2
+    - time: 2.07
+      shape: 3
+    - time: 2.28
+      shape: 2
+    - time: 2.49
+      shape: 0
+    source: rhubarb
+    spoken: Easy, easy...  gently, yeah?
+    samples: 126680
+    breathEnd: 0.41408333
+  - key: pain_4
+    clip: {fileID: 8300000, guid: d8f2e8c624bd5bf46bee37edeb3eb890, type: 3}
+    duration: 2.1230626
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.21791667
+      shape: 0
+    - time: 0.38
+      shape: 2
+    - time: 0.44
+      shape: 5
+    - time: 0.57
+      shape: 6
+    - time: 0.64
+      shape: 2
+    - time: 0.78
+      shape: 1
+    - time: 0.94
+      shape: 6
+    - time: 0.98
+      shape: 7
+    - time: 1.02
+      shape: 2
+    - time: 1.23
+      shape: 8
+    - time: 1.3
+      shape: 3
+    - time: 1.37
+      shape: 2
+    - time: 1.58
+      shape: 3
+    - time: 1.65
+      shape: 2
+    - time: 1.93
+      shape: 0
+    source: rhubarb
+    spoken: Ahh!  Don't move it like that!
+    samples: 101907
+    breathEnd: 0.21791667
+  - key: pain_5
+    clip: {fileID: 8300000, guid: d4622200a324c3e4cbb22f73fe7d4591, type: 3}
+    duration: 2.2091458
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.19710417
+      shape: 2
+    - time: 0.24
+      shape: 4
+    - time: 0.5
+      shape: 2
+    - time: 0.57
+      shape: 5
+    - time: 0.78
+      shape: 6
+    - time: 0.88
+      shape: 1
+    - time: 1.01
+      shape: 3
+    - time: 1.06
+      shape: 2
+    - time: 1.32
+      shape: 4
+    - time: 1.39
+      shape: 2
+    - time: 1.46
+      shape: 1
+    - time: 1.65
+      shape: 3
+    - time: 1.71
+      shape: 2
+    - time: 1.97
+      shape: 0
+    source: rhubarb
+    spoken: Ow, ow...  mind the arm, mate!
+    samples: 106039
+    breathEnd: 0.19710417
+  - key: hint_support
+    clip: {fileID: 8300000, guid: 945356a854f5dbb4ebc93853964c5e26, type: 3}
+    duration: 4.721083
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.4523125
+      shape: 0
+    - time: 0.57
+      shape: 7
+    - time: 0.65
+      shape: 3
+    - time: 0.72
+      shape: 2
+    - time: 1.02
+      shape: 3
+    - time: 1.07
+      shape: 1
+    - time: 1.15
+      shape: 3
+    - time: 1.27
+      shape: 2
+    - time: 1.56
+      shape: 0
+    - time: 1.81
+      shape: 2
+    - time: 2.08
+      shape: 1
+    - time: 2.26
+      shape: 3
+    - time: 2.3
+      shape: 2
+    - time: 2.34
+      shape: 4
+    - time: 2.48
+      shape: 2
+    - time: 2.55
+      shape: 1
+    - time: 2.64
+      shape: 2
+    - time: 2.8
+      shape: 3
+    - time: 2.94
+      shape: 2
+    - time: 3.39
+      shape: 3
+    - time: 3.46
+      shape: 2
+    - time: 3.66
+      shape: 3
+    - time: 3.87
+      shape: 2
+    - time: 4.08
+      shape: 3
+    - time: 4.43
+      shape: 2
+    - time: 4.57
+      shape: 0
+    source: rhubarb
+    spoken: Find summat stiff...  to keep my arm straight.  A stick, anything, yeah?
+    samples: 226612
+    breathEnd: 0.4523125
+  - key: hint_padding
+    clip: {fileID: 8300000, guid: 49ea3a25083b4834b8c790a64d93d5a6, type: 3}
+    duration: 3.2755418
+    cues:
+    - time: 0
+      shape: 1
+    - time: 0.03
+      shape: 3
+    - time: 0.09
+      shape: 2
+    - time: 0.29
+      shape: 3
+    - time: 0.43
+      shape: 2
+    - time: 0.68
+      shape: 6
+    - time: 0.73
+      shape: 2
+    - time: 1.12
+      shape: 3
+    - time: 1.4
+      shape: 2
+    - time: 1.54
+      shape: 3
+    - time: 1.61
+      shape: 1
+    - time: 1.69
+      shape: 2
+    - time: 1.93
+      shape: 5
+    - time: 2.07
+      shape: 2
+    - time: 2.21
+      shape: 8
+    - time: 2.35
+      shape: 3
+    - time: 2.56
+      shape: 2
+    - time: 3.12
+      shape: 0
+    source: rhubarb
+    spoken: Pad it out first, yeah?  Summat soft, like a jacket.
+    samples: 157226
+    breathEnd: 0
+  - key: hint_straps
+    clip: {fileID: 8300000, guid: cd26b1400c6bd194cb270a7a7863274d, type: 3}
+    duration: 3.6540418
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 2
+    - time: 0.38525
+      shape: 0
+    - time: 0.49
+      shape: 3
+    - time: 0.64
+      shape: 2
+    - time: 0.71
+      shape: 3
+    - time: 0.92
+      shape: 2
+    - time: 1.06
+      shape: 5
+    - time: 1.41
+      shape: 3
+    - time: 1.55
+      shape: 2
+    - time: 1.83
+      shape: 3
+    - time: 1.89
+      shape: 1
+    - time: 1.95
+      shape: 3
+    - time: 2.11
+      shape: 7
+    - time: 2.18
+      shape: 2
+    - time: 2.25
+      shape: 1
+    - time: 2.33
+      shape: 2
+    - time: 2.43
+      shape: 5
+    - time: 2.57
+      shape: 6
+    - time: 2.71
+      shape: 3
+    - time: 2.78
+      shape: 2
+    - time: 2.92
+      shape: 5
+    - time: 3.13
+      shape: 2
+    - time: 3.48
+      shape: 0
+    source: rhubarb
+    spoken: Now tie it on...  above and below where it hurts.
+    samples: 175394
+    breathEnd: 0.38525
+  - key: hint_check
+    clip: {fileID: 8300000, guid: 3a92c5dc5623e5143a1f8ac2aaab4865, type: 3}
+    duration: 2.8937292
+    cues:
+    - time: 0
+      shape: 0
+    - time: 0.03
+      shape: 3
+    - time: 0.13
+      shape: 2
+    - time: 0.34
+      shape: 3
+    - time: 0.41
+      shape: 2
+    - time: 0.97
+      shape: 3
+    - time: 1.04
+      shape: 2
+    - time: 1.25
+      shape: 0
+    - time: 1.56
+      shape: 2
+    - time: 1.91
+      shape: 3
+    - time: 1.98
+      shape: 2
+    - time: 2.33
+      shape: 3
+    - time: 2.61
+      shape: 2
+    - time: 2.75
+      shape: 0
+    source: rhubarb
+    spoken: I reckon that's it.  Can you check it, yeah?
+    samples: 138899
+    breathEnd: 0

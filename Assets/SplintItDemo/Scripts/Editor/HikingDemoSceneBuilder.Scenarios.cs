@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using TMPro;
+using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -140,6 +141,7 @@ namespace SplintIt.EditorTools
                 def.environment(env);
                 foreach (var t in env.GetComponentsInChildren<Transform>())
                     GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic);
+                PolishEnvironment(env);
                 if (def.postProfile == "HikingDemoPost") BuildPostVolume(env);
                 else BuildPostVolume(env, def.postProfile, def.postTemperature, def.postSaturation);
 
@@ -158,6 +160,7 @@ namespace SplintIt.EditorTools
                 var ui = BuildUi(rig);
                 WireSystems(npc, zones, items, ui);
                 WireScenario(ui, BuildScenarioInfo(def));
+                AddRuntimeExtras(def, env, npc);
 
                 EditorSceneManager.SaveScene(scene, def.scenePath);
                 if (def.buildAfter.Length == 0) AddToBuildSettings(def.scenePath);
@@ -173,6 +176,94 @@ namespace SplintIt.EditorTools
             finally
             {
                 meshDir = "Meshes";
+            }
+        }
+
+        // ------------------------------------------------------------------ post-build polish (perf + life)
+
+        /// <summary>Shadow budget + motion, applied to the finished environment:
+        ///  - only renderers near the play area (within ~8 m) and smaller than ~20 m keep casting shadows
+        ///    (scene-wide combined meshes, hills, forest belts and the ground stop casting);
+        ///  - clouds leave the static batch and drift slowly; flames and the fire light flicker.</summary>
+        static void PolishEnvironment(Transform env)
+        {
+            var playArea = new Vector3(0f, 1f, 0.4f);
+            const float MaxCasterDistance = 8f, MaxCasterSize = 20f;
+            int kept = 0, culled = 0;
+            foreach (var r in env.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off) continue;
+                Bounds b = r.bounds;
+                float size = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+                float dist = Mathf.Sqrt(b.SqrDistance(playArea));
+                if (dist > MaxCasterDistance || size > MaxCasterSize)
+                {
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    culled++;
+                }
+                else kept++;
+            }
+            Debug.Log("[SplintIt] Shadow casters: kept " + kept + ", disabled " + culled + " (far or scene-sized).");
+
+            var r01 = new System.Random(19);
+            foreach (Transform child in env)
+            {
+                if (child.name != "Cloud" && child.name != "Clouds") continue;
+                ClearStatic(child);
+                var drift = child.gameObject.AddComponent<CloudDrift>();
+                drift.degreesPerSecond = 0.18f + 0.12f * (float)r01.NextDouble();
+            }
+            foreach (Transform child in env)
+            {
+                if (child.name != "Flame" && child.name != "FireLight") continue;
+                ClearStatic(child);
+                child.gameObject.AddComponent<FireFlicker>();
+            }
+        }
+
+        static void ClearStatic(Transform root)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
+        }
+
+        /// <summary>Runtime components that need the finished scene: render tuning on the XR camera, breathing on
+        /// the NPC, the wrist timer on the left hand, and spatial ambience emitters.</summary>
+        static void AddRuntimeExtras(ScenarioDef def, Transform env, NpcRefs npc)
+        {
+            var origin = UnityEngine.Object.FindAnyObjectByType<XROrigin>();
+            Camera cam = origin != null && origin.Camera != null ? origin.Camera : Camera.main;
+            if (cam == null) cam = UnityEngine.Object.FindAnyObjectByType<Camera>();
+            if (cam != null && cam.GetComponent<QuestRenderTuning>() == null) cam.gameObject.AddComponent<QuestRenderTuning>();
+
+            if (npc != null && npc.animator != null && npc.animator.avatar != null && npc.animator.avatar.isHuman
+                && npc.animator.GetComponent<NpcBreathing>() == null)
+            {
+                var breathing = npc.animator.gameObject.AddComponent<NpcBreathing>();
+                breathing.animator = npc.animator;
+                breathing.reaction = npc.reaction;
+            }
+
+            var wrist = GameObject.Find("WristTimer");
+            if (wrist != null && wrist.GetComponent<WristAttach>() == null) wrist.AddComponent<WristAttach>();
+
+            var amb = new GameObject("AmbientEmitters").AddComponent<AmbientEmitters>();
+            switch (def.kind)
+            {
+                case ScenarioKind.Park:
+                    amb.mode = AmbientEmitters.Mode.Park;
+                    amb.birdInterval = new Vector2(4f, 11f);
+                    break;
+                case ScenarioKind.Car:
+                    amb.mode = AmbientEmitters.Mode.Car;
+                    float roadMid = (RoadLeft + RoadEdge) * 0.5f, lane = (RoadEdge - RoadLeft) * 0.25f;
+                    amb.laneX = new[] { roadMid - lane, roadMid + lane };
+                    amb.trafficHumPosition = new Vector3(roadMid, 0.6f, 14f);
+                    break;
+                default:
+                    amb.mode = AmbientEmitters.Mode.Hiking;
+                    amb.fire = env != null ? env.Find("FireLight") : null;
+                    break;
             }
         }
 

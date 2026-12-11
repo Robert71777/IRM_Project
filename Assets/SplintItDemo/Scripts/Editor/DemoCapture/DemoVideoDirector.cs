@@ -47,6 +47,7 @@ namespace SplintIt.DemoCapture
         static Camera cam;
         static int lastFrame = -1;
         static bool running;
+        static Vector3 lastLook;
         static readonly List<Flight> flights = new List<Flight>();
 
         public static string LastOutput { get; private set; }
@@ -57,7 +58,24 @@ namespace SplintIt.DemoCapture
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
         }
 
+        const string WrapOnlyKey = "SplintIt.DemoVideo.WrapOnly";
+        static bool wrapOnly;
+
+        /// <summary>Close-up recording of the padding/straps wrapping around the forearm in each scenario.</summary>
+        [MenuItem("SplintIt/Record Wrap Close-ups")]
+        static void RecordWrapMenu()
+        {
+            SessionState.SetBool(WrapOnlyKey, true);
+            RecordMenu();
+        }
+
         [MenuItem("SplintIt/Record Demo Video")]
+        static void RecordFullMenu()
+        {
+            SessionState.SetBool(WrapOnlyKey, false);
+            RecordMenu();
+        }
+
         static void RecordMenu()
         {
             if (EditorApplication.isPlaying) { Begin(); return; }
@@ -87,7 +105,8 @@ namespace SplintIt.DemoCapture
             waitFor = null;
             waitUntil = 0f;
             shot = null;
-            sequence = Script();
+            wrapOnly = SessionState.GetBool(WrapOnlyKey, false);
+            sequence = wrapOnly ? WrapScript() : Script();
             RenderPipelineManager.beginContextRendering += OnRender;
         }
 
@@ -116,7 +135,7 @@ namespace SplintIt.DemoCapture
             movie.ImageInputSettings = new GameViewInputSettings { OutputWidth = 1920, OutputHeight = 1080 };
             string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Recordings"));
             Directory.CreateDirectory(dir);
-            LastOutput = Path.Combine(dir, "SplintIt_Demo_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+            LastOutput = Path.Combine(dir, (wrapOnly ? "SplintIt_WrapCloseups_" : "SplintIt_Demo_") + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
             movie.OutputFile = LastOutput;
             settings.AddRecorderSettings(movie);
             settings.SetRecordModeToManual();
@@ -155,6 +174,7 @@ namespace SplintIt.DemoCapture
             {
                 var s = shot(Time.time - shotStart);
                 cam.transform.position = s.pos;
+                lastLook = s.look;
                 Vector3 d = s.look - s.pos;
                 if (d.sqrMagnitude > 1e-6f) cam.transform.rotation = Quaternion.LookRotation(d, Vector3.up);
             }
@@ -187,6 +207,31 @@ namespace SplintIt.DemoCapture
             }
             foreach (var c in Camera.allCameras)
                 if (c != cam) c.enabled = false;
+            if (Time.frameCount % 15 == 0) HideOverlays();
+        }
+
+        /// <summary>Hides the XR Interaction Simulator's screen overlay (editor-only debug UI) and, for the
+        /// wrap close-ups, the world-space canvases around the arm (injury badge, speech bubble, result panel)
+        /// that would otherwise sit between the camera and the splint.</summary>
+        static void HideOverlays()
+        {
+            Vector3? arm = null;
+            if (wrapOnly)
+            {
+                var build = UnityEngine.Object.FindAnyObjectByType<SplintBuildController>();
+                if (build != null && build.supportZone != null) arm = build.supportZone.transform.position;
+            }
+            foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+            {
+                if (!canvas.enabled || !canvas.isRootCanvas) continue;
+                if (canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    if (canvas.transform.root.name.IndexOf("Simulator", StringComparison.OrdinalIgnoreCase) >= 0) canvas.enabled = false;
+                }
+                else if (arm.HasValue && canvas.renderMode == RenderMode.WorldSpace
+                         && Vector3.Distance(canvas.transform.position, arm.Value) < 2.2f)
+                    canvas.enabled = false;
+            }
         }
 
         static float Ease(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
@@ -327,6 +372,172 @@ namespace SplintIt.DemoCapture
             yield return 0.3f;
             e = Tutorial();
             while (e.MoveNext()) yield return e.Current;
+        }
+
+        // ---- Wrap close-ups: one short, arm-focused segment per scenario -------------------------
+
+        static IEnumerator WrapScript()
+        {
+            string[] scenes = { "HikingDemo", "Park", "CarBreakdown" };
+            for (int s = 0; s < scenes.Length; s++)
+            {
+                if (SceneManager.GetActiveScene().name != scenes[s])
+                {
+                    shot = null;   // the previous shot follows objects of the scene being unloaded
+                    SceneManager.LoadScene(scenes[s]);
+                    string name = scenes[s];
+                    yield return Until(() => SceneManager.GetActiveScene().name == name && UnityEngine.Object.FindAnyObjectByType<DemoFlow>() != null);
+                    Establish();   // same frame the scene appears: wide shot of the friend collapsing / sitting up
+                    yield return 0.3f;
+                }
+                var e = WrapCloseup(s == 0);
+                while (e.MoveNext()) yield return e.Current;
+            }
+        }
+
+        /// <summary>Wide shot of the friend from the player's side, used while a scenario loads and the friend
+        /// collapses and is sat up (the close-up would otherwise show odd mid-fall poses).</summary>
+        static void Establish()
+        {
+            var npc = UnityEngine.Object.FindAnyObjectByType<RagdollController>();
+            if (npc == null) { shot = null; return; }
+            Vector3 root = npc.transform.position;
+            Vector3 dir = npc.transform.forward;
+            foreach (var c in UnityEngine.Object.FindObjectsByType<Camera>())
+                if (c != cam && c.CompareTag("MainCamera"))
+                {
+                    Vector3 d = c.transform.position - root; d.y = 0f;
+                    if (d.magnitude > 0.5f && d.magnitude < 6f) dir = d;
+                    break;
+                }
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-4f) dir = Vector3.forward;
+            dir.Normalize();
+            float a = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            Vector3 center = root + Vector3.up * 0.55f;
+            Orbit(() => center, 2.4f, 2.1f, 0.8f, 0.6f, a - 25f, a - 10f, 4f, 0f);
+            Debug.Log($"[SplintIt] WrapCloseup establishing shot at {a:0}° around {root} ({SceneManager.GetActiveScene().name})");
+        }
+
+        static IEnumerator WrapCloseup(bool first)
+        {
+            var r = Find();
+            if (r.build == null || r.flow == null) yield break;
+
+            if (first) Establish();
+            // Start a guided round (ghosts visible, no timer pressure) and frame the forearm.
+            r.flow.guidedButton.onClick.Invoke();
+            yield return Until(() => r.flow.State == FlowState.Playing && r.build.Active);
+            yield return 0.4f;
+
+            Vector3 z = r.build.supportZone.transform.position;
+            Vector3 lastArm = z;
+            Func<Vector3> armCenter = () =>
+            {
+                if (r.build != null && r.build.supportZone != null) lastArm = r.build.supportZone.transform.position;
+                return lastArm;
+            };
+
+            // Pick the clearest viewing direction around the arm (not through the friend's head/torso or the
+            // table, roughly across the forearm so the wraps' full width reads, biased toward the player's side).
+            float best = BestArmView(r, z, out float lo, out float hi);
+            float a0 = Mathf.Max(lo, best - 25f), a1 = Mathf.Min(hi, best + 25f);
+            Vector3 Dir(float deg) => new Vector3(Mathf.Sin(deg * Mathf.Deg2Rad), 0f, Mathf.Cos(deg * Mathf.Deg2Rad));
+            Vector3 cam0 = z + Dir(a0) * 0.78f + Vector3.up * 0.42f;
+            Vector3 cam1 = z + Dir(best) * 0.6f + Vector3.up * 0.32f;
+            if (cam != null && shot != null)
+            {
+                if (first) { yield return 0.2f; StartRecorder(); yield return 0.8f; }
+                // push in from the establishing shot to the arm
+                Dolly(cam.transform.position, cam0, lastLook, z + Vector3.up * 0.02f, 2.4f);
+                yield return 2.4f;
+            }
+            else if (first) { Dolly(cam0, cam0, z, z, 1f); yield return 0.3f; StartRecorder(); }
+            Dolly(cam0, cam1, z + Vector3.up * 0.02f, z, 6f);
+            yield return 0.8f;
+
+            Fly(r.support, r.build.supportZone, 1.1f);
+            yield return 2.3f;
+            Fly(r.padding, r.build.paddingZone, 1.1f);
+            yield return 3.2f;                       // drape settles
+            Fly(r.strapA, r.build.strapUpperZone, 1.1f);
+            yield return 3.0f;                       // strap winds on, knot tails swing
+            Fly(r.strapB, r.build.strapLowerZone, 1.1f);
+            yield return 3.2f;
+
+            // Slow orbit around the finished splint, staying on the clear side of the arm.
+            Orbit(armCenter, 0.6f, 0.55f, 0.32f, 0.22f, a0, a1, 6f, 0f);
+            yield return 6f;
+
+            // Check the splint: the friend relaxes and the wraps follow the arm.
+            r.flow.checkButton.onClick.Invoke();
+            Orbit(armCenter, 0.55f, 0.75f, 0.22f, 0.38f, a1, best, 5f, 0.02f);
+            yield return 5f;
+        }
+
+        /// <summary>Scores horizontal view angles (Orbit convention: offset = (sin a, 0, cos a)) around the arm
+        /// and returns the best one plus the contiguous range of clear angles around it.</summary>
+        static float BestArmView(Refs r, Vector3 z, out float lo, out float hi)
+        {
+            Vector3 fwd = r.build.supportZone.transform.forward; fwd.y = 0f; fwd.Normalize();
+            Vector3 body = NpcCenter(r);
+            Vector3 head = body + Vector3.up * 0.5f;
+            if (r.npc != null && r.npc.animator != null && r.npc.animator.isHuman)
+            {
+                var h = r.npc.animator.GetBoneTransform(HumanBodyBones.Head);
+                if (h != null) head = h.position;
+            }
+            // the player's head (XR camera) as a soft preference
+            Vector3 player = z + Vector3.back;
+            foreach (var c in UnityEngine.Object.FindObjectsByType<Camera>())
+                if (c != cam && c.CompareTag("MainCamera")) { player = c.transform.position; break; }
+            Vector3 toPlayer = player - z; toPlayer.y = 0f; toPlayer.Normalize();
+
+            var ignore = new HashSet<Transform>();
+            foreach (var it in new[] { r.support, r.padding, r.strapA, r.strapB, r.distractor })
+                if (it != null) ignore.Add(it.transform);
+
+            const int N = 72;
+            var score = new float[N];
+            var clear = new bool[N];
+            for (int i = 0; i < N; i++)
+            {
+                float a = i * 360f / N;
+                Vector3 d = new Vector3(Mathf.Sin(a * Mathf.Deg2Rad), 0f, Mathf.Cos(a * Mathf.Deg2Rad));
+                Vector3 p = z + d * 0.6f + Vector3.up * 0.32f;
+                bool blocked = false;
+                foreach (var hit in Physics.SphereCastAll(p, 0.04f, (z - p).normalized, Vector3.Distance(p, z), ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (Vector3.Distance(hit.point, z) < 0.14f || hit.distance <= 0f) continue;     // the arm itself
+                    bool ours = false;
+                    foreach (var t in ignore) if (hit.transform.IsChildOf(t)) { ours = true; break; }
+                    if (!ours) { blocked = true; break; }
+                }
+                float headClear = DistanceToSegment(head, p, z);
+                float bodyClear = DistanceToSegment(body + Vector3.up * 0.25f, p, z);
+                clear[i] = !blocked && headClear > 0.2f && bodyClear > 0.22f;
+                score[i] = (1f - Mathf.Abs(Vector3.Dot(d, fwd))) * 1.0f
+                         + Vector3.Dot(d, toPlayer) * 0.6f
+                         + Mathf.Min(headClear, 0.6f) + Mathf.Min(bodyClear, 0.6f) * 0.5f
+                         - (clear[i] ? 0f : 3f);
+            }
+            int bi = 0;
+            for (int i = 1; i < N; i++) if (score[i] > score[bi]) bi = i;
+            int l = 0, h2 = 0;
+            while (l < N / 4 && clear[(bi - l - 1 + N) % N]) l++;
+            while (h2 < N / 4 && clear[(bi + h2 + 1) % N]) h2++;
+            float step = 360f / N;
+            float bestA = bi * step;
+            lo = bestA - l * step; hi = bestA + h2 * step;
+            Debug.Log($"[SplintIt] WrapCloseup view: best {bestA:0}° clear range [{lo:0}°, {hi:0}°] ({SceneManager.GetActiveScene().name})");
+            return bestA;
+        }
+
+        static float DistanceToSegment(Vector3 q, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float t = Mathf.Clamp01(Vector3.Dot(q - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+            return Vector3.Distance(q, a + ab * t);
         }
 
         static IEnumerator Hiking()

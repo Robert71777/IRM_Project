@@ -30,6 +30,14 @@ namespace SplintIt
         public float threeStarTimeFraction = 0.40f;
         public float minSupportLength = 0.26f;
 
+        [Header("Stray items")]
+        [Tooltip("A loose item below this height (on the floor) is sent back to the supply table.")]
+        public float strayFloorY = 0.3f;
+        [Tooltip("A loose item further than this from its supply spot is sent back.")]
+        public float strayDistance = 6f;
+        [Tooltip("How long an item must stay stray before it is returned (lets a dropped item settle).")]
+        public float straySeconds = 0.75f;
+
         // ---- events the UI listens to ----
         public event Action ProgressChanged;
         public event Action<string, bool> Toast;    // (message, positive)
@@ -46,6 +54,9 @@ namespace SplintIt
         readonly Dictionary<SplintItem, Vector3> home = new Dictionary<SplintItem, Vector3>();
         // straps that have been released in their zone and are counting down to "secured"
         readonly Dictionary<SplintItem, float> settling = new Dictionary<SplintItem, float>();
+        // per-item seconds spent on the floor / out of bounds (index matches items[])
+        float[] strayTime;
+        static readonly RaycastHit[] restHits = new RaycastHit[8];
 
         void Awake()
         {
@@ -130,7 +141,8 @@ namespace SplintIt
             // dropped nowhere useful (or fell on the floor): send it home to the supply table
             if (zone == null)
             {
-                if (item.transform.position.y < 0.3f) SendHome(item, silent: true);
+                if (item.transform.position.y < strayFloorY) SendHome(item, silent: true);
+                else item.SetKinematic(false);   // XRI restores "kinematic" if it was picked from the board/arm: let it fall
                 ProgressChanged?.Invoke();
                 return;
             }
@@ -152,11 +164,14 @@ namespace SplintIt
                 SendHome(item);
                 return;
             }
-            // useful item resting on the prep board
+            // useful item resting on the prep board: lie flat where it was dropped, on the board surface
             prepZone.ShowGhost(false);
             item.CurrentZone = prepZone;
             item.State = ItemState.InPrepArea;
-            item.SnapTo(new Vector3(item.transform.position.x, prepZone.transform.position.y, item.transform.position.z), item.transform.rotation);
+            Quaternion flat = FlatRotation(item.transform.rotation);
+            Vector3 p = item.transform.position;
+            p.y = RestHeight(item, p, flat);
+            item.SnapTo(p, flat);
             Feedback.Play(Sfx.Good);
             ProgressChanged?.Invoke();
             RefreshGuidance();
@@ -201,10 +216,14 @@ namespace SplintIt
                 return;
             }
 
-            // occupy the zone, snap neatly
+            // spot already taken by another item: that one goes back to the prep board (no mistake)
+            if (zone.Occupant != null && zone.Occupant != item) ReturnToPrep(zone.Occupant);
+
+            // occupy the zone, snap neatly; soft items take the zone's (arm's) orientation so they wrap around it
             zone.Occupy(item);
-            Quaternion snapRot = (zone.kind == ZoneKind.Support) ? AlignedRotation(item, zone) : item.transform.rotation;
+            Quaternion snapRot = (zone.kind == ZoneKind.Support) ? AlignedRotation(item, zone) : zone.transform.rotation;
             item.SnapTo(zone.transform.position, snapRot);
+            item.AttachToArm(zone.Arm);          // follows the forearm from now on (cosmetic; no-op without an arm)
             zone.ShowGhost(false);
 
             if (zone.kind == ZoneKind.StrapUpper || zone.kind == ZoneKind.StrapLower)
@@ -218,10 +237,12 @@ namespace SplintIt
             else
             {
                 item.State = ItemState.Positioned;
+                if (item.role == ItemRole.Padding) item.SetWrapped(true);   // drapes over the arm (cosmetic)
                 Feedback.Play(Sfx.Good);
                 Feedback.Haptic(0.3f, 0.06f);
             }
 
+            item.NotifySnapped(zone);
             ProgressChanged?.Invoke();
             RefreshGuidance();
         }
@@ -236,7 +257,9 @@ namespace SplintIt
 
         void Update()
         {
-            if (!Active || paused || settling.Count == 0) return;
+            if (!Active || paused) return;
+            CheckStrays();
+            if (settling.Count == 0) return;
 
             List<SplintItem> promoted = null;
             foreach (var kv in settling)
@@ -420,28 +443,143 @@ namespace SplintIt
         {
             if (item.CurrentZone != null) item.CurrentZone.Remove(item);
             settling.Remove(item);
-            Vector3 p = prepZone.transform.position;
-            item.SnapTo(p, item.transform.rotation);
+            if (item.IsWrapped) item.SetWrapped(false);
+            // fan returned items out over the board instead of stacking them in the centre
+            Quaternion flat = FlatRotation(item.transform.rotation);
+            Vector3 p = FreePrepSpot(item);
+            p.y = RestHeight(item, p, flat);
+            item.SnapTo(p, flat);
             item.CurrentZone = prepZone;
             item.State = ItemState.InPrepArea;
             RefreshGuidance();
             ProgressChanged?.Invoke();
         }
 
+        /// <summary>Which zone a released item counts as dropped in. Arm zones that accept the item win (free ones
+        /// first, then the nearest), so a strap dropped mid-arm lands on a strap spot even inside the big support
+        /// zone. Only when no accepting zone contains it does the nearest arm zone win (-> wrong-spot / distractor
+        /// mistake). The broad prep zone comes last.</summary>
         PlacementZone FindZoneUnder(SplintItem item)
         {
             Vector3 p = item.transform.position;
-            PlacementZone best = null;
-            float bestSqr = float.MaxValue;
-            foreach (var z in Zones())
+            PlacementZone free = null, taken = null, nearest = null, prep = null;
+            float dFree = float.MaxValue, dTaken = float.MaxValue, dNearest = float.MaxValue;
+            for (int i = 0; i < 5; i++)
             {
+                var z = ZoneAt(i);
                 if (z == null || !z.Contains(p)) continue;
+                if (z.kind == ZoneKind.Prep) { prep = z; continue; }
                 float d = (p - z.transform.position).sqrMagnitude;
-                // arm zones win over the broad prep zone when both contain the point
-                float bias = z.kind == ZoneKind.Prep ? 1000f : 0f;
-                if (d + bias < bestSqr) { bestSqr = d + bias; best = z; }
+                if (z.Accepts(item))
+                {
+                    bool isFree = z.Occupant == null || z.Occupant == item;
+                    if (isFree) { if (d < dFree) { dFree = d; free = z; } }
+                    else if (d < dTaken) { dTaken = d; taken = z; }
+                }
+                if (d < dNearest) { dNearest = d; nearest = z; }
             }
-            return best;
+            if (free != null) return free;
+            if (taken != null) return taken;
+            if (nearest != null) return nearest;
+            return prep;
+        }
+
+        PlacementZone ZoneAt(int i)
+        {
+            switch (i)
+            {
+                case 0: return supportZone;
+                case 1: return paddingZone;
+                case 2: return strapUpperZone;
+                case 3: return strapLowerZone;
+                default: return prepZone;
+            }
+        }
+
+        // ------------------------------------------------------------------ stray items (floor / thrown away)
+
+        void CheckStrays()
+        {
+            if (items == null) return;
+            if (strayTime == null || strayTime.Length != items.Length) strayTime = new float[items.Length];
+            bool any = false;
+            for (int i = 0; i < items.Length; i++)
+            {
+                var it = items[i];
+                if (it == null || it.IsHeld || it.CurrentZone != null) { strayTime[i] = 0f; continue; }
+                Vector3 pos = it.transform.position;
+                bool stray = pos.y < strayFloorY;
+                if (!stray && home.TryGetValue(it, out var h)) stray = (pos - h).sqrMagnitude > strayDistance * strayDistance;
+                if (!stray) { strayTime[i] = 0f; continue; }
+                strayTime[i] += Time.deltaTime;
+                if (strayTime[i] < straySeconds) continue;
+                strayTime[i] = 0f;
+                SendHome(it, silent: true);
+                any = true;
+            }
+            if (any) ProgressChanged?.Invoke();
+        }
+
+        // ------------------------------------------------------------------ prep board placement helpers
+
+        static Quaternion FlatRotation(Quaternion rotation)
+        {
+            Vector3 f = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up);
+            if (f.sqrMagnitude < 1e-4f) f = Vector3.ProjectOnPlane(rotation * Vector3.up, Vector3.up);
+            if (f.sqrMagnitude < 1e-4f) f = Vector3.forward;
+            return Quaternion.LookRotation(f.normalized, Vector3.up);
+        }
+
+        /// <summary>Root height so the item rests on the prep board surface (raycast for the table top; falls back to
+        /// the prep zone height when nothing is below, e.g. in test rigs).</summary>
+        float RestHeight(SplintItem item, Vector3 at, Quaternion rotation)
+        {
+            float fallback = prepZone != null ? prepZone.transform.position.y : at.y;
+            Vector3 from = new Vector3(at.x, fallback + 0.4f, at.z);
+            int n = Physics.RaycastNonAlloc(from, Vector3.down, restHits, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            float surface = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                var col = restHits[i].collider;
+                if (col == null || col.GetComponentInParent<SplintItem>() != null) continue;   // not on other items
+                if (restHits[i].distance < best) { best = restHits[i].distance; surface = restHits[i].point.y; }
+            }
+            if (best == float.MaxValue) return fallback;
+            return surface + item.BottomOffset(rotation) + 0.002f;
+        }
+
+        Vector3 FreePrepSpot(SplintItem item)
+        {
+            Vector3 c = prepZone.transform.position;
+            float step = Mathf.Clamp(prepZone.radius * 0.42f, 0.04f, 0.16f);
+            float maxR = prepZone.radius * 0.85f;
+            for (int ring = 0; ring < 3; ring++)
+            {
+                int count = ring == 0 ? 1 : 8;
+                for (int k = 0; k < count; k++)
+                {
+                    float ang = (k * 45f + (ring == 2 ? 22.5f : 0f)) * Mathf.Deg2Rad;
+                    Vector3 off = new Vector3(Mathf.Sin(ang), 0f, Mathf.Cos(ang)) * (step * ring);
+                    if (off.magnitude > maxR) continue;
+                    Vector3 cand = c + off;
+                    if (PrepSpotFree(cand, item, step * 0.8f)) return cand;
+                }
+            }
+            return c;
+        }
+
+        bool PrepSpotFree(Vector3 spot, SplintItem self, float minDist)
+        {
+            if (items == null) return true;
+            foreach (var it in items)
+            {
+                if (it == null || it == self || it.CurrentZone != prepZone) continue;
+                Vector3 d = it.transform.position - spot;
+                d.y = 0f;
+                if (d.sqrMagnitude < minDist * minDist) return false;
+            }
+            return true;
         }
 
         void ClearZones()

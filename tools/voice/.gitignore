@@ -1,0 +1,5 @@
+# Local voice tools (Piper/Kokoro binaries, voice models, Rhubarb) are installed here per machine and never committed.
+*
+!.gitignore
+!README.md
+!kokoro_tts.py

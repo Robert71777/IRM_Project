@@ -82,7 +82,12 @@ namespace SplintIt.EditorTools
             var log = new GameObject("Log");
             log.transform.SetParent(props, false);
             log.transform.position = new Vector3(NpcPos.x, 0.22f, NpcPos.z + 0.05f);
-            ItemPart("Model", log.transform, LogMesh(), new[] { ItemLit("LogBark", "#8A5A33", 0.08f), ItemLit("LogBarkDark", "#5C3920", 0.08f), ItemLit("LogCut", "#F1D7A6", 0.1f), ItemLit("LogRing", "#C9955A", 0.1f) });
+            // textured seat log (tools/blender/env/hiking: bark from Poly Haven CC0 "bark_brown_02"); procedural fallback
+            var seatMesh = HikeMesh("Gen_SeatLog", "Gen_SeatLog");
+            if (seatMesh != null)
+                MeshObj("Model", seatMesh, log.transform, Vector3.zero, Vector3.one, HikeAtlasMat("M_HikeSeatLog", "T_SeatLog.png", "T_SeatLog_N.png"), Quaternion.Euler(0f, 180f, 0f));
+            else
+                ItemPart("Model", log.transform, LogMesh(), new[] { ItemLit("LogBark", "#8A5A33", 0.08f), ItemLit("LogBarkDark", "#5C3920", 0.08f), ItemLit("LogCut", "#F1D7A6", 0.1f), ItemLit("LogRing", "#C9955A", 0.1f) });
             var cap = log.AddComponent<CapsuleCollider>();
             cap.direction = 0; cap.radius = 0.22f; cap.height = 1.6f;
             Vector3 basePos = log.transform.position;

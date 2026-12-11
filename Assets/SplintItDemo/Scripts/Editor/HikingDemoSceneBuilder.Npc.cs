@@ -10,7 +10,13 @@ namespace SplintIt.EditorTools
     public static partial class HikingDemoSceneBuilder
     {
         const string NpcArtDir = Root + "/Art/NPC";
-        const string NpcCharacterPath = NpcArtDir + "/Character.fbx";
+        // Sculpted Blender hiker (tools/blender/character) when present; the original Mixamo
+        // "Alpha" bot otherwise. Both share the same Mixamo skeleton, so clips, IK and ragdoll match.
+        const string NpcHikerPath = NpcArtDir + "/HikerCharacter.fbx";
+        const string NpcLegacyPath = NpcArtDir + "/Character.fbx";
+        const string NpcHikerTexDir = NpcArtDir + "/Hiker";
+        static string NpcCharacterPath { get { return File.Exists(NpcHikerPath) ? NpcHikerPath : NpcLegacyPath; } }
+        static bool NpcIsHiker { get { return NpcCharacterPath == NpcHikerPath; } }
         const string NpcAnimDir = NpcArtDir + "/Animations";
         const string NpcControllerPath = NpcArtDir + "/NpcAnimator.controller";
         const float NpcTargetHeight = 1.8f;
@@ -70,6 +76,15 @@ namespace SplintIt.EditorTools
             if (mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; dirty = true; }
             if (mi.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel) { mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; dirty = true; }
             if (mi.materialImportMode == ModelImporterMaterialImportMode.None) { mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription; dirty = true; }
+            if (NpcIsHiker)
+            {
+                if (!mi.importBlendShapes) { mi.importBlendShapes = true; dirty = true; }
+                if (mi.isReadable) { mi.isReadable = false; dirty = true; }
+                if (Mathf.Abs(mi.globalScale - 1f) > 1e-4f) { mi.globalScale = 1f; dirty = true; }
+                if (!mi.useFileScale) { mi.useFileScale = true; dirty = true; }
+                if (mi.skinWeights != ModelImporterSkinWeights.Standard) { mi.skinWeights = ModelImporterSkinWeights.Standard; dirty = true; } // 4 bones/vertex
+                SetupHikerTextures();
+            }
             if (dirty) mi.SaveAndReimport();
 
             avatar = LoadSubAsset<Avatar>(NpcCharacterPath);
@@ -100,6 +115,69 @@ namespace SplintIt.EditorTools
             return controller != null;
         }
 
+        // ---- Sculpted hiker: baked atlas textures + NPC_* material slots -------------------------
+
+        static readonly Dictionary<string, (string hex, float smooth)> HikerSlots = new Dictionary<string, (string, float)>
+        {
+            { "NPC_Skin",         ("#D49A78", 0.45f) },
+            { "NPC_Cloth_Top",    ("#2E7A87", 0.28f) },
+            { "NPC_Cloth_Bottom", ("#6A6452", 0.15f) },
+            { "NPC_Hair_Boots",   ("#6B4931", 0.38f) },
+        };
+
+        static void SetupHikerTextures()
+        {
+            ConfigureTexture(NpcHikerTexDir + "/HikerCharacter_BaseColor.png", TextureImporterType.Default, true);
+            ConfigureTexture(NpcHikerTexDir + "/HikerCharacter_Normal.png", TextureImporterType.NormalMap, false);
+            ConfigureTexture(NpcHikerTexDir + "/HikerCharacter_AO.png", TextureImporterType.Default, false);
+        }
+
+        static void ConfigureTexture(string path, TextureImporterType type, bool srgb)
+        {
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null) return;
+            bool dirty = false;
+            if (ti.textureType != type) { ti.textureType = type; dirty = true; }
+            if (type != TextureImporterType.NormalMap && ti.sRGBTexture != srgb) { ti.sRGBTexture = srgb; dirty = true; }
+            if (ti.maxTextureSize != 2048) { ti.maxTextureSize = 2048; dirty = true; }
+            if (!ti.mipmapEnabled) { ti.mipmapEnabled = true; dirty = true; }
+            if (dirty) ti.SaveAndReimport();
+        }
+
+        /// <summary>URP Lit material for one hiker slot (atlas carries the colour); null for unknown slots.</summary>
+        static Material HikerMaterial(string slotName)
+        {
+            string key = slotName.Replace(" (Instance)", "");
+            int dot = key.IndexOf('.');
+            if (dot > 0) key = key.Substring(0, dot);
+            if (!HikerSlots.TryGetValue(key, out var spec)) return null;
+
+            var baseTex = AssetDatabase.LoadAssetAtPath<Texture2D>(NpcHikerTexDir + "/HikerCharacter_BaseColor.png");
+            var nrmTex = AssetDatabase.LoadAssetAtPath<Texture2D>(NpcHikerTexDir + "/HikerCharacter_Normal.png");
+            var aoTex = AssetDatabase.LoadAssetAtPath<Texture2D>(NpcHikerTexDir + "/HikerCharacter_AO.png");
+
+            var m = Mat("L_" + key, LitShader, baseTex != null ? Color.white : H(spec.hex), spec.smooth);
+            if (baseTex != null)
+            {
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", baseTex);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", baseTex);
+            }
+            if (nrmTex != null && m.HasProperty("_BumpMap"))
+            {
+                m.SetTexture("_BumpMap", nrmTex);
+                if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", 1f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            if (aoTex != null && m.HasProperty("_OcclusionMap"))
+            {
+                m.SetTexture("_OcclusionMap", aoTex);
+                if (m.HasProperty("_OcclusionStrength")) m.SetFloat("_OcclusionStrength", 1f);
+                m.EnableKeyword("_OCCLUSIONMAP");
+            }
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
         static ModelImporter GetModelImporter(string path)
         {
             var mi = AssetImporter.GetAtPath(path) as ModelImporter;
@@ -125,8 +203,19 @@ namespace SplintIt.EditorTools
 
             bool dirty = false;
             if (mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; dirty = true; }
-            if (mi.avatarSetup != ModelImporterAvatarSetup.CopyFromOther) { mi.avatarSetup = ModelImporterAvatarSetup.CopyFromOther; dirty = true; }
-            if (mi.sourceAvatar != avatar) { mi.sourceAvatar = avatar; dirty = true; }
+            // Mixamo clips carry their own skeleton. Copying the character's avatar only works when the
+            // transform hierarchies match exactly (they don't for the Blender-exported hiker, which has
+            // an extra "Armature" root), so each clip builds its own humanoid avatar and Unity's
+            // humanoid retargeting maps it onto whichever character model is used.
+            if (NpcIsHiker)
+            {
+                if (mi.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel) { mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; dirty = true; }
+            }
+            else
+            {
+                if (mi.avatarSetup != ModelImporterAvatarSetup.CopyFromOther) { mi.avatarSetup = ModelImporterAvatarSetup.CopyFromOther; dirty = true; }
+                if (mi.sourceAvatar != avatar) { mi.sourceAvatar = avatar; dirty = true; }
+            }
             if (!mi.importAnimation) { mi.importAnimation = true; dirty = true; }
             if (dirty) mi.SaveAndReimport();
 
@@ -263,9 +352,17 @@ namespace SplintIt.EditorTools
             var gray = L("CharacterGray", "#A8A8AC", 0.2f);
             foreach (var r in modelGo.GetComponentsInChildren<Renderer>(true))
             {
-                var slots = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
-                for (int i = 0; i < slots.Length; i++) slots[i] = gray;
+                var src = r.sharedMaterials;
+                var slots = new Material[Mathf.Max(1, src.Length)];
+                for (int i = 0; i < slots.Length; i++)
+                    slots[i] = (NpcIsHiker && i < src.Length && src[i] != null) ? HikerMaterial(src[i].name) ?? gray : gray;
                 r.sharedMaterials = slots;
+            }
+            if (NpcIsHiker)
+            {
+                var smr = modelGo.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                if (smr != null && smr.sharedMesh != null && smr.sharedMesh.blendShapeCount > 0)
+                    modelGo.AddComponent<NpcFaceExpression>();
             }
 
             var animator = modelGo.GetComponent<Animator>();
@@ -346,8 +443,19 @@ namespace SplintIt.EditorTools
             reaction.bandHurtMaterial = U("InjuryBand", "#FF8A00");
             reaction.bandReliefMaterial = U("InjuryOk", "#2ED47A");
 
+            // moving frame on the injured forearm: zones, placed items and the bending wraps follow it.
+            // Radius comes from the ragdoll's forearm capsule at runtime; the skinned forearm tapers to the wrist.
+            var frame = root.gameObject.AddComponent<ForearmFrame>();
+            frame.animator = animator;
+            frame.elbow = lowerArm;
+            frame.wrist = hand;
+            frame.fallbackRadius = 0.04f;
+            frame.elbowScale = 1.1f;
+            frame.wristScale = 0.82f;
+
             var aligner = root.gameObject.AddComponent<ArmZoneAligner>();
             aligner.animator = animator;
+            aligner.frame = frame;
             aligner.injuryBand = band.transform;
 
             return new NpcRefs { root = root, reaction = reaction, ragdoll = rag, animator = animator, aligner = aligner };
@@ -355,7 +463,11 @@ namespace SplintIt.EditorTools
 
         static void WireNpcZones(NpcRefs npc, ZoneRefs zones)
         {
-            if (npc == null || npc.aligner == null || zones == null) return;
+            if (npc == null || zones == null) return;
+            var frame = npc.root != null ? npc.root.GetComponent<ForearmFrame>() : null;
+            foreach (var z in new[] { zones.support, zones.padding, zones.strapUpper, zones.strapLower })
+                if (z != null) z.arm = frame;
+            if (npc.aligner == null) return;
             npc.aligner.support = zones.support;
             npc.aligner.padding = zones.padding;
             npc.aligner.strapUpper = zones.strapUpper;

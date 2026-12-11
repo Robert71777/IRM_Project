@@ -1,14 +1,37 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.XR;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace SplintIt
 {
     public enum Sfx { Click, Good, Bad, Success, Fail, Tick, Confirm, Grab, Release, Cloth, StrapTighten, Buckle }
 
+    /// <summary>Which controller a haptic goes to. Context = the hand that last grabbed/released something
+    /// (within <see cref="Feedback.ContextWindow"/> seconds), otherwise both.</summary>
+    public enum HapticHand { Both, Left, Right, Context }
+
+    /// <summary>Distinct, learnable vibration patterns. Mistakes and successes never feel the same.</summary>
+    public enum HapticPattern
+    {
+        Grab,       // soft single tick
+        Release,    // lighter tick
+        Hover,      // tiny tick (item enters a zone that accepts it)
+        Placed,     // firm single pulse
+        Secure,     // crisp double tick
+        Mistake,    // three low buzzes
+        Success,    // rising triple
+        StepDone,   // short double (tutorial)
+        Heartbeat,  // lub-dub, scaled by panic level
+        LowTime,    // short tick (left hand)
+        Collapse    // long rumble
+    }
+
     public static class Feedback
     {
         public static float Volume = 0.8f;
+        public static float HapticStrength = 1f;
+        /// <summary>Seconds a grab/release keeps "owning" generic Haptic() calls.</summary>
+        public const float ContextWindow = 3f;
 
         const int PoolSize = 10;
         static readonly Dictionary<Sfx, AudioClip> fallback = new Dictionary<Sfx, AudioClip>();
@@ -17,6 +40,9 @@ namespace SplintIt
         static int next;
 
         public static Sfx LastSfx { get; private set; }
+        public static HapticPattern LastPattern { get; internal set; }
+        /// <summary>Time.frameCount of the last Pattern() call (lets callers avoid stacking a weaker tick on top).</summary>
+        public static int LastPatternFrame { get; internal set; } = -1;
 
         public static void Play(Sfx sfx)
         {
@@ -28,18 +54,64 @@ namespace SplintIt
             PlayInternal(sfx, position, volumeScale);
         }
 
+        // ------------------------------------------------------------------ haptics (public API)
+
+        /// <summary>Generic pulse kept for existing callers. Routed to the hand that most recently grabbed or
+        /// released an item (so a mistake on release buzzes that hand only); both hands otherwise. If a pattern
+        /// is requested for the same hand in the same frame, the pattern wins and this pulse is dropped.</summary>
         public static void Haptic(float amplitude = 0.4f, float seconds = 0.08f)
         {
-            Send(XRNode.LeftHand, amplitude, seconds);
-            Send(XRNode.RightHand, amplitude, seconds);
+            FeedbackHaptics.Enqueue(0f, amplitude, seconds, HapticHand.Context, null, true);
         }
 
-        static void Send(XRNode node, float amplitude, float seconds)
+        public static void Haptic(HapticHand hand, float amplitude, float seconds)
         {
-            var d = InputDevices.GetDeviceAtXRNode(node);
-            if (d.isValid && d.TryGetHapticCapabilities(out var caps) && caps.supportsImpulse)
-                d.SendHapticImpulse(0, amplitude, seconds);
+            FeedbackHaptics.Enqueue(0f, amplitude, seconds, hand, null, false);
         }
+
+        /// <summary>Pulse on the controller that drives this interactor (XRI first, legacy InputDevices fallback).</summary>
+        public static void Haptic(IXRInteractor interactor, float amplitude, float seconds)
+        {
+            FeedbackHaptics.Enqueue(0f, amplitude, seconds, HandOf(interactor), interactor as XRBaseInputInteractor, false);
+        }
+
+        public static void Pattern(HapticPattern pattern, HapticHand hand = HapticHand.Context, float scale = 1f)
+        {
+            FeedbackHaptics.PlayPattern(pattern, hand, null, scale);
+        }
+
+        public static void Pattern(HapticPattern pattern, IXRInteractor interactor, float scale = 1f)
+        {
+            FeedbackHaptics.PlayPattern(pattern, HandOf(interactor), interactor as XRBaseInputInteractor, scale);
+        }
+
+        /// <summary>Remember which hand is "busy" so generic haptics from gameplay code go to it.</summary>
+        public static void SetContextHand(HapticHand hand)
+        {
+            if (hand != HapticHand.Left && hand != HapticHand.Right) return;
+            FeedbackHaptics.contextHand = hand;
+            FeedbackHaptics.contextTime = Time.unscaledTime;
+        }
+
+        public static HapticHand HandOf(IXRInteractor interactor)
+        {
+            if (interactor == null) return HapticHand.Both;
+            switch (interactor.handedness)
+            {
+                case InteractorHandedness.Left: return HapticHand.Left;
+                case InteractorHandedness.Right: return HapticHand.Right;
+            }
+            var t = interactor.transform;
+            for (int i = 0; i < 6 && t != null; i++, t = t.parent)
+            {
+                string n = t.name;
+                if (n.IndexOf("Left", System.StringComparison.OrdinalIgnoreCase) >= 0) return HapticHand.Left;
+                if (n.IndexOf("Right", System.StringComparison.OrdinalIgnoreCase) >= 0) return HapticHand.Right;
+            }
+            return HapticHand.Both;
+        }
+
+        // ------------------------------------------------------------------ audio
 
         static void PlayInternal(Sfx sfx, Vector3? position, float volumeScale)
         {

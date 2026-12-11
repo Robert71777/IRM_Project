@@ -70,6 +70,19 @@ namespace SplintIt
         public TMP_Text seatedLabel;
         public Button heightUpButton;
         public Button heightDownButton;
+        [Tooltip("Optional; found by name (RecenterButton / CalibrateButton) under the pause panel if left empty.")]
+        public Button recenterButton;
+        public Button calibrateButton;
+        [Tooltip("Recentre the rig on the play spot whenever a round starts.")]
+        public bool recenterOnRoundStart = true;
+
+        [Header("Main menu")]
+        [Tooltip("Seconds after the scene fade-in before a round chosen in the main menu starts.")]
+        public float autoStartDelay = 0.35f;
+        /// <summary>Idle label of the pause panel's Quit button (MainMenuReturn renames it when a Main Menu button exists).</summary>
+        [HideInInspector] public string quitIdleLabel = "MAIN MENU";
+        /// <summary>True when this scene was entered from the main menu with a round already chosen.</summary>
+        public bool StartedFromMainMenu { get; private set; }
 
         FlowState state;
         public FlowState State => state;
@@ -115,11 +128,27 @@ namespace SplintIt
             Wire(seatedButton, () => { if (comfort) comfort.ToggleSeated(); UpdatePauseLabels(); });
             Wire(heightUpButton, () => { if (comfort) comfort.AdjustHeight(0.05f); UpdatePauseLabels(); });
             Wire(heightDownButton, () => { if (comfort) comfort.AdjustHeight(-0.05f); UpdatePauseLabels(); });
+            if (recenterButton == null) recenterButton = FindButton(pausePanel, "RecenterButton");
+            if (calibrateButton == null) calibrateButton = FindButton(pausePanel, "CalibrateButton");
+            Wire(recenterButton, () => { if (comfort) comfort.Recenter(); });
+            Wire(calibrateButton, () => { if (comfort) comfort.CalibrateEyeHeight(); UpdatePauseLabels(); });
+            MainMenuReturn.Attach(this);   // adds "Main Menu" buttons when the MainMenu scene is in the build
+        }
+
+        static Button FindButton(GameObject root, string name)
+        {
+            if (root == null) return null;
+            foreach (var b in root.GetComponentsInChildren<Button>(true))
+                if (b.name == name) return b;
+            return null;
         }
 
         void Start()
         {
-            if (TutorialGate.TryAutoStart()) return;
+            // Main menu hand-off: a round chosen there starts directly (and never bounces into the tutorial).
+            GameMode menuMode;
+            StartedFromMainMenu = MenuSelection.TryConsume(scenario != null && !string.IsNullOrEmpty(scenario.id) ? scenario.id : scenarioName, out menuMode);
+            if (!StartedFromMainMenu && TutorialGate.TryAutoStart()) return;
             timer.Expired += OnTimerExpired;
             build.ProgressChanged += RefreshRoundUI;
             build.Toast += OnToast;
@@ -136,6 +165,21 @@ namespace SplintIt
                     "<size=78%><b><color=" + UiStyle.InfoText + ">SELECT → POSITION → PROTECT → SECURE → EVALUATE</color></b></size>\n\n" +
                     "<size=80%><color=" + UiStyle.MutedText + ">Grab: grip button or pinch.    Click: point and press the trigger.</color></size>";
             ShowMenu();
+            if (StartedFromMainMenu)
+            {
+                SetPanels(false, false, false, false);
+                StartCoroutine(AutoStartRound(menuMode));
+            }
+        }
+
+        /// <summary>Wait for the scene fade-in to finish so the player sees the whole collapse cutscene, then start.</summary>
+        System.Collections.IEnumerator AutoStartRound(GameMode mode)
+        {
+            yield return null;
+            while (SceneFader.Instance != null && SceneFader.Instance.Busy) yield return null;
+            float until = Time.unscaledTime + autoStartDelay;
+            while (Time.unscaledTime < until) yield return null;
+            StartRound(mode);
         }
 
         void OpenTutorial()
@@ -195,6 +239,7 @@ namespace SplintIt
         void StartRound(GameMode mode)
         {
             StopAllCoroutines();
+            if (recenterOnRoundStart && comfort != null) comfort.Recenter();
             StartCoroutine(CollapseThenPlay(mode));
         }
 
@@ -230,7 +275,7 @@ namespace SplintIt
                 Vector3 shove = (forwardFall ? facing : -facing) + Vector3.down * 0.3f;
                 ragdoll.Collapse(shove);
                 Feedback.Play(Sfx.Fail);
-                Feedback.Haptic(0.5f, 0.15f);
+                Feedback.Pattern(HapticPattern.Collapse, HapticHand.Both);
             }
             npc.Say("Aah! My arm...", 3f);
 
@@ -286,7 +331,7 @@ namespace SplintIt
             ShowResult(r);
             SetPanels(false, false, true, false);
             Feedback.Play(r.success ? Sfx.Success : Sfx.Fail);
-            Feedback.Haptic(0.6f, 0.2f);
+            Feedback.Pattern(r.success ? HapticPattern.Success : HapticPattern.Mistake, HapticHand.Both);
             if (r.success && ragdoll != null) ragdoll.PlayRelieved();
             npc.SetMood(r.success ? NpcReaction.Mood.Relieved : NpcReaction.Mood.Hurt);
             npc.Say(r.success ? "Thank you! That feels so much better." : "It still hurts... let's try again.", 6f);
@@ -371,6 +416,8 @@ namespace SplintIt
                     (build.Mode == GameMode.Guided ? "        " + UiStyle.Icon("info", UiStyle.MutedText) + " Hints used <b>" + build.HintsUsed + "</b>" : "");
             int step = build.CurrentStepIndex;
             if (state == FlowState.Playing && step > lastStep && step < NpcLines.Length) npc.Say(NpcLines[step]);
+            // padding on: the friend settles a little (slower breathing, still shown as "!" until the result)
+            if (state == FlowState.Playing && step >= 2 && npc.CurrentMood == NpcReaction.Mood.Hurt) npc.SetMood(NpcReaction.Mood.Steadier);
             lastStep = step;
         }
 
@@ -451,7 +498,7 @@ namespace SplintIt
         void UpdatePauseLabels()
         {
             if (restartLabel != null) restartLabel.text = pendingRestart ? "TAP AGAIN TO RESTART" : "RESTART";
-            if (quitLabel != null) quitLabel.text = pendingQuit ? "TAP AGAIN TO LEAVE" : "MAIN MENU";
+            if (quitLabel != null) quitLabel.text = pendingQuit ? "TAP AGAIN TO LEAVE" : quitIdleLabel;
             if (resumeButton != null) resumeButton.interactable = !headsetAway;
             if (seatedLabel != null && comfort != null) seatedLabel.text = comfort.Describe();
         }

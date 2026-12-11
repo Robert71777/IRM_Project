@@ -122,6 +122,13 @@ namespace SplintIt
         Quaternion rotateRef;
         Color skipBaseColor;
 
+        // per-frame UI throttles: text/geometry only change when what the player can see changes
+        int lastHoldTenths = -1, lastProgressStep = -1, lastPulseStep = -1;
+        Color lastProgressColor;
+        const int ProgressSteps = 200;
+        const int PulseSteps = 32;
+        static readonly string[] TenthsCache = new string[64];
+
         void Awake()
         {
             SaveSystem.Load();
@@ -130,6 +137,9 @@ namespace SplintIt
             TutorialGate.MarkSeen();
 
             if (skipFace != null) skipBaseColor = skipFace.color;
+            // animated bits get their own nested canvas so only they re-batch, not the whole step panel
+            AddNestedCanvas(actionPulse != null ? actionPulse.gameObject : null);
+            AddNestedCanvas(progressRoot);
             Wire(actionButton, OnAction);
             Wire(repeatButton, RepeatStep);
             Wire(skipButton, SkipOrNext);
@@ -174,6 +184,7 @@ namespace SplintIt
             StepDone = false;
             Finished = false;
             holdTimer = twoHandTimer = rotateBest = 0f;
+            lastHoldTenths = -1;
             rotateRefSet = false;
             lastStrapCount = -1;
             heldThisStep = practice != null && practice.isSelected;
@@ -249,12 +260,18 @@ namespace SplintIt
             {
                 holdTimer += Time.deltaTime;
                 SetProgress(holdTimer / holdSeconds, UiStyle.Guided);
-                SetStatus(UiStyle.Icon("clock", UiStyle.InfoText) + "  Holding...  <b>" + Mathf.Min(holdTimer, holdSeconds).ToString("0.0") + " / " + holdSeconds.ToString("0") + " s</b>", StatusIdle);
+                int tenths = Mathf.FloorToInt(Mathf.Min(holdTimer, holdSeconds) * 10f);
+                if (tenths != lastHoldTenths)
+                {
+                    lastHoldTenths = tenths;
+                    SetStatus(UiStyle.Icon("clock", UiStyle.InfoText) + "  Holding...  <b>" + Tenths(tenths) + " / " + holdSeconds.ToString("0") + " s</b>", StatusIdle);
+                }
                 if (holdTimer >= holdSeconds) Complete();
             }
             else if (holdTimer > 0f)
             {
                 holdTimer = 0f;
+                lastHoldTenths = -1;
                 SetProgress(0f, UiStyle.Guided);
                 SetStatus(UiStyle.Icon("warn", UiStyle.WarningText) + "  Let go too early. Grab it again and keep holding.", StatusWarn);
             }
@@ -368,7 +385,7 @@ namespace SplintIt
                 return;
             }
             Feedback.Play(Sfx.Bad);
-            Feedback.Haptic(0.4f, 0.1f);
+            Feedback.Pattern(HapticPattern.Mistake, HapticHand.Context);
             string problem = r.problems.Count > 0 ? r.problems[0] : "The splint is not complete yet.";
             string next = r.nextSteps.Count > 0 ? "  " + r.nextSteps[0] : "";
             SetStatus(UiStyle.Icon("warn", UiStyle.WarningText) + "  " + problem + next, StatusWarn);
@@ -381,7 +398,7 @@ namespace SplintIt
             done[CurrentIndex] = true;
             bool last = CurrentIndex == StepCount - 1;
             Feedback.Play(last ? Sfx.Success : Sfx.Good);
-            Feedback.Haptic(0.35f, 0.08f);
+            Feedback.Pattern(last ? HapticPattern.Success : HapticPattern.StepDone, HapticHand.Context);
             if (progressRoot != null && progressRoot.activeSelf) SetProgress(1f, UiStyle.Success);
             SetStatus(UiStyle.Icon("check", UiStyle.SuccessText) + "  <b>" + DoneLines[CurrentIndex] + "</b>   <color=" + UiStyle.MutedText + "><size=85%>Press " + (last ? "FINISH" : "NEXT") + " to continue.</size></color>", StatusGood);
             UiStyle.Accent(stepTitle, UiStyle.Success, null);
@@ -522,7 +539,7 @@ namespace SplintIt
             if (finishPanel != null) finishPanel.SetActive(true);
             HideAllHighlights();
             Feedback.Play(Sfx.Success);
-            Feedback.Haptic(0.5f, 0.15f);
+            Feedback.Pattern(HapticPattern.Success, HapticHand.Both);
             if (finishBody != null) finishBody.text = FinishText();
         }
 
@@ -614,8 +631,25 @@ namespace SplintIt
             if (actionPulse == null) return;
             bool on = actionButton != null && actionButton.gameObject.activeInHierarchy && !StepDone;
             float a = on ? 0.25f + 0.6f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f)) : 0f;
+            int step = Mathf.RoundToInt(a * PulseSteps);
+            if (step == lastPulseStep) return;
+            lastPulseStep = step;
             var c = actionPulse.color;
-            if (!Mathf.Approximately(c.a, a)) { c.a = a; actionPulse.color = c; }
+            c.a = step / (float)PulseSteps;
+            actionPulse.color = c;
+        }
+
+        static void AddNestedCanvas(GameObject go)
+        {
+            if (go == null || go.GetComponent<Canvas>() != null || go.GetComponentInParent<Canvas>(true) == null) return;
+            go.AddComponent<Canvas>();
+        }
+
+        static string Tenths(int tenths)
+        {
+            if (tenths < 0) tenths = 0;
+            if (tenths >= TenthsCache.Length) return (tenths / 10f).ToString("0.0");
+            return TenthsCache[tenths] ?? (TenthsCache[tenths] = (tenths / 10f).ToString("0.0"));
         }
 
         void SetStatus(string text, Color background)
@@ -627,7 +661,11 @@ namespace SplintIt
         void SetProgress(float k, Color color)
         {
             k = Mathf.Clamp01(k);
-            if (progressFill != null) progressFill.anchorMax = new Vector2(k, 1f);
+            int step = Mathf.RoundToInt(k * ProgressSteps);
+            if (step == lastProgressStep && color == lastProgressColor) return;
+            lastProgressStep = step;
+            lastProgressColor = color;
+            if (progressFill != null) progressFill.anchorMax = new Vector2(step / (float)ProgressSteps, 1f);
             if (progressFillImage != null) progressFillImage.color = color;
         }
 

@@ -22,6 +22,7 @@ namespace SplintIt.EditorTools
             var sbox = shirt.gameObject.AddComponent<BoxCollider>();
             sbox.size = new Vector3(0.23f, 0.042f, 0.24f);
             CollectLoose(shirt);
+            AddPaddingWrap(shirt, 0.02f, 0, 1, 1);
 
             var tow = NewItem(parent, "Item_TowStrap", "Tow strap", ItemRole.Strap, new Vector3(-0.78f, T + 0.008f, 0.27f), 0f, 0.55f,
                 "strong and flat, so it holds the splint firmly without cutting in.", "");
@@ -173,6 +174,9 @@ namespace SplintIt.EditorTools
             band.AddComponent<ItemWrapAlign>();
             band.SetActive(false);
             item.wrappedVisual = band;
+
+            // bending wrap (the rigid band above is only the fallback when the arm has no ForearmFrame)
+            AddWrap(item, SplintWrap.Shape.Band, 0.048f, 0.006f, 1.25f, SplintWrap.Fastener.CamBuckle, 0, 1, 2);
         }
 
         static Mesh JackMesh()

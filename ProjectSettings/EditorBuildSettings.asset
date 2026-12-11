@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/SplintItDemo/Scenes/MainMenu.unity
+    guid: 2eb5b5e4fd24206449bca22280c47e2e
+  - enabled: 1
     path: Assets/SplintItDemo/Scenes/HikingDemo.unity
     guid: bf2fb04addaf9f34cb0cec892ce96870
   - enabled: 1

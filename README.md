@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="images/branding/SplintIt_Banner_Wide.png" alt="SplintIt VR" width="100%">
+</p>
+
 # SplintIt VR
 
 Aplicație VR pentru exersarea construirii unei atele improvizate din obiecte obișnuite, în situații simulate.

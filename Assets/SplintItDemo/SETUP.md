@@ -1,34 +1,52 @@
 # SplintIt VR - Hiking Demo: setup (about 10 minutes)
 
-This folder is a **scaffold**: C# scripts plus an editor script that builds the whole scene for you.
+This folder contains C# scripts plus editor scripts that configure XR and build the scenes for you.
 It was written without access to Unity, so the first compile happens on your machine. If the Console shows an error,
 see "If something does not compile" at the bottom (usually a one-line namespace fix).
 
-## 1. Create the project
-1. Unity Hub -> Unity **6000.x (Unity 6)** -> template **VR Core** (URP) or **Mixed Reality** (URP).
-2. Package Manager (Window > Package Manager) - make sure these are installed:
-   - **XR Interaction Toolkit 3.x** (then, on its page, Samples > import **Starter Assets**)
-   - **XR Plugin Management** + **OpenXR** (with the VR templates these are already there)
-   - **Unity UI (uGUI)** (includes TextMeshPro)
+## 1. Open the project
+1. Unity Hub -> install **Unity 6000.6.12f1** -> **Add project from disk** -> this repository folder.
+   The packages are already listed in `Packages/manifest.json` (XR Interaction Toolkit 3.6.1, XR Hands 1.10,
+   OpenXR 1.18, XR Plug-in Management 4.7, URP 17.6, uGUI/TextMeshPro, Input System).
+2. Wait for the first import/compilation. The menu **SplintIt** appears in the top bar.
 3. Window > TextMeshPro > **Import TMP Essential Resources** (needed once, the builder checks for it).
-4. Edit > Project Settings > XR Plug-in Management > **Android tab**: tick **OpenXR**, add the **Meta Quest Support** feature
-   and the **Oculus Touch Controller Profile**. (Optional: Hand Tracking Subsystem for hand tracking.)
 
-## 2. Import the demo
-1. Copy the `SplintItDemo` folder into your project's `Assets/` folder (you should get `Assets/SplintItDemo/Scripts/...`).
-2. Wait for compilation. The menu **SplintIt** appears in the top bar.
+## 2. Configure XR (one click)
+1. Menu **SplintIt > Setup > Configure XR Project**. Safe to run again at any time. It:
+   - imports the XRI **Starter Assets** + **XR Interaction Simulator** samples (and the optional XR Hands **HandVisualizer**),
+   - turns on **OpenXR** for **PC (Standalone)** and **Android** (Initialize XR on Startup),
+   - enables OpenXR features: **Oculus Touch**, **Meta Quest Touch Plus / Pro** controller profiles, **Hand Interaction
+     Profile**, **Hand Tracking Subsystem**, **Meta Hand Tracking Aim** (PC + Android) and **Meta Quest Support** (Android),
+   - names Interaction Layer 31 **Teleport**, auto-starts the **XR Interaction Simulator** in the editor,
+   - sets **Fixed Timestep = 1/72 s**, per-vertex additional lights on `URP_Quest`,
+   - applies the automatic OpenXR / XRI project-validation fixes.
+2. After the samples are imported Unity recompiles and the tool runs a second pass by itself. Read the
+   `[SplintIt Setup]` summary in the Console; anything marked "manual" is fixed in
+   Edit > Project Settings > XR Plug-in Management > **Project Validation**.
+3. Batch mode (editor closed), run twice:
+   `Unity.exe -batchmode -projectPath <project> -executeMethod SplintIt.EditorTools.ProjectSetupTool.ConfigureAll -quit`
 
-## 3. Build the scene
-1. Menu **SplintIt > Build Hiking Demo Scene**. It creates `Assets/SplintItDemo/Scenes/HikingDemo.unity`, adds it to Build Settings,
-   and creates materials/meshes under `Assets/SplintItDemo/`.
-2. If the log says "Could not create an XR Origin", add one by hand (GameObject > XR > **XR Origin (VR)**), put it at (0,0,0),
-   and make sure there is an **XR Interaction Manager** and a **UI EventSystem** (GameObject > XR > UI EventSystem). Then save.
-3. Re-running the menu item regenerates the scene from scratch (your manual edits to that scene are overwritten, so duplicate the scene first if you customise it).
+## 3. Build the scenes
+1. Menu **SplintIt > Build All Scenes** (Hiking, Park, Car Breakdown) and **SplintIt > Build Tutorial Scene**. They create the
+   scenes under `Assets/SplintItDemo/Scenes/`, add them to Build Settings, and create materials/meshes under `Assets/SplintItDemo/`.
+2. The player rig is the Starter Assets **XR Origin (XR Rig)**: left/right controllers with Near-Far (grab + ray) and Poke
+   interactors, teleport (right stick forward), **45 degree snap turn** (right stick), continuous move on the left stick
+   (1.5 m/s, with a tunneling vignette). The wrist timer is attached to the **Left Controller**.
+3. If the Console warns "XRI Starter Assets rig ... not found", run step 2 first and rebuild: the fallback rig has no
+   controllers, so nothing can be grabbed.
+4. Re-running a builder regenerates the scene from scratch (your manual edits to that scene are overwritten, so duplicate the scene first if you customise it).
 
 ## 4. Play it
-- **No headset:** in Package Manager > XR Interaction Toolkit > Samples, import **XR Device Simulator**, drag its prefab into the scene, press Play.
-- **Quest (Link / Air Link):** press Play with the headset connected.
-- **Standalone Quest build:** File > Build Settings > Android > Switch Platform > Build And Run.
+- **No headset (XR Interaction Simulator):** just press Play; the simulator is spawned automatically (editor only).
+  WASD/QE move, hold right mouse to look, Tab cycles head/controllers, `[` / `]` left/right controller,
+  **G = grip (grab)**, **T = trigger**, M = menu button.
+- **Quest via Link / Air Link:** set Meta Horizon Link as the active OpenXR runtime (Link PC app > Settings > General), run
+  **SplintIt > Setup > Simulator: Disable (testing with Quest Link)**, connect the headset, press Play.
+  Use **Simulator: Enable** again for keyboard/mouse testing.
+- **Standalone Quest build (later):** needs Android Build Support. Run Configure XR Project again (Android validation fixes),
+  then File > Build Profiles > Android > Switch Platform > Build And Run.
+  Performance note: camera post-processing (Bloom etc.) is enabled by the builder; on Quest consider disabling it for
+  Android and keep `URP_Quest` as the Android pipeline asset (per-vertex additional lights, no HDR).
 
 Round: **Guided** (no timer, glowing hints) or **Evaluation** (150 s, no hints). When a round starts, the friend
 **collapses** in a short ragdoll cutscene and settles by the log; then splinting begins. Pick items from the SUPPLIES

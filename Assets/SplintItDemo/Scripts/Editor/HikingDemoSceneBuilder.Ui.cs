@@ -96,17 +96,27 @@ namespace SplintIt.EditorTools
             return UiButtonBody(go, label, null, hex, size, 0f, null, out labelText);
         }
 
+        /// <summary>The tracked left-hand anchor the wrist timer is parented to. Starter Assets rig: "Left Controller"
+        /// (TrackedPoseDriver); hands rigs: "Left Hand". Skips helper children such as "Left Controller Stabilized
+        /// Attach" / "Left Controller Teleport Stabilized Origin", interactors and visuals.</summary>
         static Transform FindLeftController(XROrigin rig)
         {
             if (rig == null) return null;
-            Transform fallback = null;
+            Transform controller = null, hand = null, tracked = null, fallback = null;
             foreach (var t in rig.GetComponentsInChildren<Transform>(true))
             {
                 string n = t.name.ToLowerInvariant();
-                if (n == "left controller") return t;
-                if (fallback == null && n.Contains("left") && (n.Contains("controller") || n.Contains("hand")) && !n.Contains("interactor") && !n.Contains("visual"))
-                    fallback = t;
+                if (n == "left controller") { if (controller == null) controller = t; continue; }
+                if (n == "left hand" || n == "lefthand" || n == "left hand controller") { if (hand == null) hand = t; continue; }
+                if (!n.Contains("left")) continue;
+                if (n.Contains("interactor") || n.Contains("visual") || n.Contains("stabilized") || n.Contains("attach") ||
+                    n.Contains("teleport") || n.Contains("origin") || n.Contains("model")) continue;
+                if (tracked == null && t.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>() != null) tracked = t;
+                if (fallback == null && (n.Contains("controller") || n.Contains("hand"))) fallback = t;
             }
+            if (controller != null) return controller;
+            if (hand != null) return hand;
+            if (tracked != null) return tracked;
             return fallback;
         }
 

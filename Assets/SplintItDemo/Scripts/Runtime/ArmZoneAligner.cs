@@ -2,12 +2,39 @@ using UnityEngine;
 
 namespace SplintIt
 {
+    /// <summary>Places the four arm placement zones on the injured forearm and keeps them there.
+    /// Align() (called by RagdollController once the humanoid arm reached its splinting pose) computes the zone poses
+    /// from the forearm bones; afterwards every LateUpdate re-applies those poses relative to the ForearmFrame, so
+    /// the zones (and therefore the items snapped to them) track the arm when it moves.
+    /// Arms without a humanoid Animator (gray primitive NPC) bind the authored zone poses at Start.</summary>
+    [DefaultExecutionOrder(150)]
     public class ArmZoneAligner : MonoBehaviour
     {
         public Animator animator;
+        public ForearmFrame frame;
         public PlacementZone support, padding, strapUpper, strapLower;
         public Transform injuryBand;
         public float supportUp = 0.065f, paddingUp = 0.115f, strapUp = 0.045f, strapAlong = 0.09f;
+        [Tooltip("Re-apply the zone poses relative to the forearm every frame so they follow the arm.")]
+        public bool followArm = true;
+
+        readonly Vector3[] boundPos = new Vector3[4];
+        readonly Quaternion[] boundRot = new Quaternion[4];
+        bool bound;
+
+        public bool IsBound => bound;
+
+        void Start()
+        {
+            if (frame == null) frame = GetComponent<ForearmFrame>();
+            if (!bound && !HasHumanoid() && frame != null) Bind();
+        }
+
+        bool HasHumanoid()
+        {
+            if (animator == null) animator = GetComponentInChildren<Animator>();
+            return animator != null && animator.isHuman;
+        }
 
         public void Align()
         {
@@ -38,6 +65,52 @@ namespace SplintIt
             Place(strapLower, centre + up * strapUp + forward * strapAlong, rot);
 
             if (injuryBand != null) injuryBand.SetPositionAndRotation(centre, rot * Quaternion.Euler(90f, 0f, 0f));
+
+            if (frame == null) frame = GetComponent<ForearmFrame>();
+            if (frame != null)
+            {
+                frame.Refresh();          // ragdoll colliders exist by now: re-read the forearm radius
+                frame.CaptureUp();        // roll the frame like the zones: world up in this pose
+                Bind();
+            }
+        }
+
+        /// <summary>Stores the current zone poses relative to the forearm frame.</summary>
+        public void Bind()
+        {
+            if (frame == null || !frame.TryGetFrame(out var o, out var r, out _)) return;
+            Quaternion inv = Quaternion.Inverse(r);
+            for (int i = 0; i < 4; i++)
+            {
+                var z = Zone(i);
+                if (z == null) continue;
+                boundPos[i] = inv * (z.transform.position - o);
+                boundRot[i] = inv * z.transform.rotation;
+            }
+            bound = true;
+        }
+
+        void LateUpdate()
+        {
+            if (!followArm || !bound || frame == null) return;
+            if (!frame.TryGetFrame(out var o, out var r, out _)) return;
+            for (int i = 0; i < 4; i++)
+            {
+                var z = Zone(i);
+                if (z == null) continue;
+                z.transform.SetPositionAndRotation(o + r * boundPos[i], r * boundRot[i]);
+            }
+        }
+
+        PlacementZone Zone(int i)
+        {
+            switch (i)
+            {
+                case 0: return support;
+                case 1: return padding;
+                case 2: return strapUpper;
+                default: return strapLower;
+            }
         }
 
         static void Place(PlacementZone zone, Vector3 position, Quaternion rotation)

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -46,6 +48,164 @@ namespace SplintIt.EditorTools
             }
             EditorUtility.SetDirty(sky);
             return sky;
+        }
+
+        // ------------------------------------------------------------------ hiking look (sky, sun, ambient, fog)
+
+        /// <summary>Hiking-only lighting pass, run after the shared BuildLighting: warm late-morning sun, warm-bounce
+        /// trilight ambient, hazy horizon fog for aerial perspective on the mountain layers, and its own sky material
+        /// (M_SkyHiking, so the shared M_Sky used by Park / Car / Tutorial is untouched).</summary>
+        static void ApplyHikingLook(Transform env)
+        {
+            var sun = RenderSettings.sun;
+            if (sun != null)
+            {
+                sun.color = H("#FFE1B3");
+                sun.intensity = 1.4f;
+                sun.shadowStrength = 0.75f;
+            }
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = H("#A3C6EC");
+            RenderSettings.ambientEquatorColor = H("#D6CBA6");
+            RenderSettings.ambientGroundColor = H("#6E7A4C");
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = H("#BFD5E6");
+            RenderSettings.fogStartDistance = 35f;
+            RenderSettings.fogEndDistance = 620f;
+
+            var shader = Shader.Find("SplintIt/StylizedSky");
+            if (shader == null || sun == null) return;
+            Folder(HikeMatDir);
+            string path = HikeMatDir + "/M_SkyHiking.mat";
+            var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (sky == null) { sky = new Material(shader); AssetDatabase.CreateAsset(sky, path); }
+            sky.shader = shader;
+            sky.SetColor("_TopColor", H("#3A83DA"));
+            sky.SetColor("_HorizonColor", H("#CFE2F1"));
+            sky.SetColor("_BottomColor", H("#A9BBA0"));
+            sky.SetColor("_SunColor", H("#FFE4B8"));
+            sky.SetVector("_SunDir", -sun.transform.forward);
+            sky.SetFloat("_SunSize", 0.004f);
+            sky.SetFloat("_GlowStrength", 0.38f);
+            sky.SetFloat("_HorizonPower", 0.42f);
+            sky.SetFloat("_BottomBlend", 10f);
+            EditorUtility.SetDirty(sky);
+            RenderSettings.skybox = sky;
+        }
+
+        // ------------------------------------------------------------------ distant mountain layers
+
+        static Texture2D HikeMountainGradient()
+        {
+            // 4 columns (one per ridge layer) x 64 rows (v = height / layer max). Layer colours fall off toward the
+            // horizon haze; the farthest layer gets snow above ~78 % of its height.
+            Folder(HikeTex);
+            string path = HikeTex + "/T_HikeMountainGradient.png";
+            const int W = 4 * 8, Hh = 64;
+            string[,] cols =
+            {
+                { "#2F5640", "#4C7A55" },      // forested foothills
+                { "#4E7577", "#7FA1A6" },      // blue-green ridges
+                { "#5F7EA6", "#8EA7C9" },      // far blue range
+                { "#7E95B8", "#A9BAD4" },      // farthest
+            };
+            var px = new Color32[W * Hh];
+            for (int y = 0; y < Hh; y++)
+            {
+                float t = y / (Hh - 1f);
+                for (int x = 0; x < W; x++)
+                {
+                    int layer = x / 8;
+                    Color c = Color.Lerp(H(cols[layer, 0]), H(cols[layer, 1]), Mathf.Pow(t, 0.8f));
+                    if (layer >= 2) c = Color.Lerp(c, H("#F4F7FB"), Smooth(0.8f, 0.86f, t));
+                    px[y * W + x] = c;
+                }
+            }
+            var tex = new Texture2D(W, Hh, TextureFormat.RGB24, false);
+            tex.SetPixels32(px);
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null)
+            {
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.filterMode = FilterMode.Bilinear;
+                imp.mipmapEnabled = false;
+                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>Three layered 360-degree ridge rings (foothills, blue ridges, snowy range) in ONE mesh / material.
+        /// Each ring has a base, a mid row pushed in/out by noise (faceted slopes catch the sun) and a ridge row;
+        /// UV v = height / layer max picks the colour from the gradient atlas, linear fog adds the aerial haze.</summary>
+        static void BuildHikingMountains(Transform env)
+        {
+            var sh = HikeShader("SplintIt/HikingPalette");
+            var m = HikeMaterial("M_HikeMountains", sh ?? LitShader);
+            HikeSetBaseMap(m, HikeMountainGradient(), Color.white);
+            if (sh != null)
+            {
+                m.SetFloat("_WindStrength", 0f);
+                m.SetFloat("_Wrap", 0.65f);
+                m.SetColor("_ShadowTint", H("#D5DEF0"));
+            }
+            var v = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var t = new List<int>();
+            // radius, min height, max height, noise frequency, layer column, seed
+            HikeRidgeRing(v, uv, t, 112f, 8f, 26f, 2.2f, 0, 11);
+            HikeRidgeRing(v, uv, t, 205f, 22f, 62f, 1.6f, 1, 23);
+            HikeRidgeRing(v, uv, t, 330f, 45f, 125f, 1.25f, 2, 37);
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(v);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(t, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            Save("HikeMountains", mesh);
+            MeshObj("MountainRidges", mesh, env, Vector3.zero, Vector3.one, m, Quaternion.identity, false);
+        }
+
+        static void HikeRidgeRing(List<Vector3> v, List<Vector2> uv, List<int> t, float radius, float hMin, float hMax, float freq, int layer, int seed)
+        {
+            const int Seg = 200;
+            float u = (layer * 8 + 4) / 32f;
+            int start = v.Count;
+            for (int i = 0; i <= Seg; i++)
+            {
+                float a = i * Mathf.PI * 2f / Seg;
+                float cx = Mathf.Cos(a), cz = Mathf.Sin(a);
+                // seamless noise around the ring; ridged (1-|2n-1|) for sharper peaks; taller toward +Z (the view)
+                float n1 = Mathf.PerlinNoise(seed + cx * freq + 10f, seed * 0.7f + cz * freq + 10f);
+                float n2 = Mathf.PerlinNoise(seed * 1.3f + cx * freq * 3.1f + 50f, seed + cz * freq * 3.1f + 50f);
+                float ridged = 1f - Mathf.Abs(n1 * 2f - 1f);
+                float h = Mathf.Lerp(hMin, hMax, Mathf.Clamp01(ridged * 0.75f + n2 * 0.35f));
+                h *= 0.85f + 0.25f * Mathf.Max(0f, cz);
+                int wi = i % Seg;                       // the closing column reuses column 0 (no seam crack)
+                float wob = (Mathf.PerlinNoise(seed + wi * 0.37f, 3.1f) - 0.5f) * radius * 0.06f;
+                float midIn = (Mathf.PerlinNoise(seed + wi * 0.61f, 8.7f) - 0.5f) * radius * 0.09f;
+                Vector3 dir = new Vector3(cx, 0f, cz);
+                v.Add(dir * (radius + 30f) + Vector3.down * 18f);
+                v.Add(dir * (radius + midIn + 12f) + Vector3.up * (h * 0.45f));
+                v.Add(dir * (radius + wob) + Vector3.up * h);
+                uv.Add(new Vector2(u, 0.02f));
+                uv.Add(new Vector2(u, Mathf.Clamp01(h * 0.45f / hMax)));
+                uv.Add(new Vector2(u, Mathf.Clamp01(h / hMax)));
+            }
+            for (int i = 0; i < Seg; i++)
+            {
+                int a = start + i * 3, b = a + 3;
+                for (int r = 0; r < 2; r++)
+                {
+                    // faces point toward the centre (the player)
+                    t.Add(a + r); t.Add(b + r); t.Add(a + r + 1);
+                    t.Add(a + r + 1); t.Add(b + r); t.Add(b + r + 1);
+                }
+            }
         }
 
         static void KeepEnvironmentName(Transform env)

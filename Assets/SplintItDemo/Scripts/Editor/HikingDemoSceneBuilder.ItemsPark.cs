@@ -22,6 +22,7 @@ namespace SplintIt.EditorTools
             var tbox = towel.gameObject.AddComponent<BoxCollider>();
             tbox.size = new Vector3(0.24f, 0.052f, 0.20f);
             CollectLoose(towel);
+            AddPaddingWrap(towel, 0.035f, 0, 2, 1);
 
             var lace = NewItem(parent, "Item_Shoelace", "Shoelace", ItemRole.Strap, new Vector3(-0.78f, T + 0.006f, 0.27f), 0f, 0.55f,
                 "long and thin, so it can be tied around the splint.", "");
@@ -168,6 +169,10 @@ namespace SplintIt.EditorTools
             band.AddComponent<ItemWrapAlign>();
             band.SetActive(false);
             item.wrappedVisual = band;
+
+            // bending wrap: a thin lace, three turns side by side, tied in a bow with dark aglets
+            var w = AddWrap(item, SplintWrap.Shape.Tube, 0.012f, 0.0076f, 3f, SplintWrap.Fastener.Bow, 0, 0, 1);
+            w.tubeRadius = 0.0038f;
         }
 
         static Mesh BeachBallMesh()

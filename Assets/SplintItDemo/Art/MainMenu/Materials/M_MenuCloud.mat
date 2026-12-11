@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_MenuCloud
+  m_Shader: {fileID: 4800000, guid: 76338c8f4848d8d45ae3175bf85143d6, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 64e9942770628ac41b10fbc493c012b7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _RimStrength: 0.35
+    - _WindScale: 0.9
+    - _WindSpeed: 1.1
+    - _WindStrength: 0.025
+    - _Wrap: 0.7
+    m_Colors:
+    - _BaseColor: {r: 0.8352941, g: 0.92156863, b: 0.9254902, a: 1}
+    - _RimColor: {r: 0.34999996, g: 0.88, b: 0.86, a: 1}
+    - _ShadowTint: {r: 0.72, g: 0.86, b: 0.95, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

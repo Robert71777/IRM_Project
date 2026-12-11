@@ -17,8 +17,25 @@ namespace SplintIt
 
         enum Look { Idle, Normal, Untimed, Low, Paused, Expired }
 
+        /// <summary>Alpha the badge wants for its CanvasGroup (0 when hidden while idle). A WristAttach on the same
+        /// object multiplies this by its facing fade and owns group.alpha.</summary>
+        public float BaseAlpha { get; private set; } = 1f;
+
         string last;
         Look look = (Look)(-1);
+        WristAttach wrist;
+        int lastPulseStep = -1;
+
+        const int PulseSteps = 24;
+
+        void Awake()
+        {
+            wrist = GetComponent<WristAttach>();
+            // The low-time pulse animates the icon every frame: give it its own nested canvas so only that one
+            // quad is re-batched, not the whole board / wrist canvas.
+            if (icon != null && icon.GetComponent<Canvas>() == null && icon.canvas != null)
+                icon.gameObject.AddComponent<Canvas>();
+        }
 
         void Start()
         {
@@ -29,9 +46,17 @@ namespace SplintIt
         void LateUpdate()
         {
             if (source == null) return;
-            if (source.text != last) Refresh();
+            if (!ReferenceEquals(source.text, last) && source.text != last) Refresh();
             if (look == Look.Low && icon != null)
-                icon.canvasRenderer.SetAlpha(0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)));
+            {
+                float a = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f));
+                int step = Mathf.RoundToInt(a * PulseSteps);
+                if (step != lastPulseStep)
+                {
+                    lastPulseStep = step;
+                    icon.canvasRenderer.SetAlpha(step / (float)PulseSteps);
+                }
+            }
         }
 
         void Refresh()
@@ -49,6 +74,7 @@ namespace SplintIt
             if (digits != null) digits.text = "<mspace=0.6em>" + (time ?? "--:--") + "</mspace>";
             if (next == look) return;
             look = next;
+            lastPulseStep = -1;
 
             string cap; Color c; Sprite sp;
             switch (look)
@@ -70,7 +96,8 @@ namespace SplintIt
             if (tinted != null)
                 foreach (var g in tinted)
                     if (g != null) g.color = new Color(c.r, c.g, c.b, g.color.a);
-            if (group != null) group.alpha = hideWhenIdle && look == Look.Idle ? 0f : 1f;
+            BaseAlpha = hideWhenIdle && look == Look.Idle ? 0f : 1f;
+            if (group != null && (wrist == null || !wrist.isActiveAndEnabled)) group.alpha = BaseAlpha;
         }
 
         static string ExtractTime(string s)

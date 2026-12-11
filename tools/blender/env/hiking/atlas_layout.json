@@ -1,0 +1,50 @@
+{
+ "tree_stump_01": {
+  "atlas": "T_HikingPropsA",
+  "scale": 0.48828125,
+  "ox": 0.005859375,
+  "oy": 0.505859375
+ },
+ "tree_stump_02": {
+  "atlas": "T_HikingPropsA",
+  "scale": 0.48828125,
+  "ox": 0.505859375,
+  "oy": 0.505859375
+ },
+ "dead_tree_trunk": {
+  "atlas": "T_HikingPropsA",
+  "scale": 0.48828125,
+  "ox": 0.005859375,
+  "oy": 0.005859375
+ },
+ "boulder_01": {
+  "atlas": "T_HikingPropsA",
+  "scale": 0.48828125,
+  "ox": 0.505859375,
+  "oy": 0.005859375
+ },
+ "rock_moss_set_01": {
+  "atlas": "T_HikingPropsB",
+  "scale": 0.48828125,
+  "ox": 0.005859375,
+  "oy": 0.505859375
+ },
+ "wooden_lantern_01": {
+  "atlas": "T_HikingPropsB",
+  "scale": 0.48828125,
+  "ox": 0.505859375,
+  "oy": 0.505859375
+ },
+ "pot_enamel_01": {
+  "atlas": "T_HikingPropsB",
+  "scale": 0.48828125,
+  "ox": 0.005859375,
+  "oy": 0.005859375
+ },
+ "wooden_axe": {
+  "atlas": "T_HikingPropsB",
+  "scale": 0.48828125,
+  "ox": 0.505859375,
+  "oy": 0.005859375
+ }
+}

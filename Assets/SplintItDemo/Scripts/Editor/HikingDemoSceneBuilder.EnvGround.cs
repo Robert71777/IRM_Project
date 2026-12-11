@@ -28,6 +28,24 @@ namespace SplintIt.EditorTools
             return m;
         }
 
+        /// <summary>Lit foliage material with vertex wind sway (SplintIt/FoliageWind). The sway weight comes from
+        /// the mesh's vertex colour alpha (SpikeMesh writes 0 at the root, 1 at the tip); vertexWeight = false uses a
+        /// constant weight of 1 for parts that ride on a stem tip (flower heads). Falls back to the plain lit
+        /// material when the shader or URP is unavailable.</summary>
+        static Material WindLE(string name, string hex, float strength, bool vertexWeight = true)
+        {
+            var sh = UsingSrp ? Shader.Find("SplintIt/FoliageWind") : null;
+            if (sh == null) return LE(name, hex, 0.05f);
+            var m = Mat("W_" + name, sh, H(hex), 0f);
+            m.enableInstancing = true;
+            m.SetFloat("_WindStrength", strength);
+            m.SetFloat("_UseVertexWeight", vertexWeight ? 1f : 0f);
+            m.SetFloat("_Weight", 1f);
+            m.SetFloat("_RootShade", vertexWeight ? 0.85f : 1f);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
         static Material CloudMat()
         {
             var m = LE("Cloud", "#FFFFFF", 0f);
@@ -276,6 +294,136 @@ namespace SplintIt.EditorTools
             col.size = new Vector3(300f, 0.2f, 300f);
         }
 
+        // ------------------------------------------------------------------ hiking ground v2 (SplintIt/HikingGround)
+
+        const int HikePaintRes = 1024;
+
+        /// <summary>Painted colour (RGB) + "dirt" mask (A, selects the trail-dirt detail map in SplintIt/HikingGround).
+        /// Sunny stylised meadow greens, worn trail centre with patchy trodden edges, clearing, fire ash, pond shore.</summary>
+        static Color HikePaint(float x, float z)
+        {
+            Vector2 p = new Vector2(x, z);
+            float n1 = Fbm(x * 0.035f + 11.3f, z * 0.035f + 7.1f);
+            float n2 = Fbm(x * 0.11f + 3.7f, z * 0.11f + 19.2f);
+            float n3 = Fbm(x * 0.6f + 31.7f, z * 0.6f + 5.9f);
+            Color c = Color.Lerp(H("#6E9A3E"), H("#8FB04A"), n1);
+            c = Color.Lerp(c, H("#B6B258"), Smooth(0.6f, 0.86f, n2) * 0.55f);        // sun-dried meadow patches
+            c = Color.Lerp(c, H("#557F38"), Smooth(0.42f, 0.14f, n2) * 0.6f);        // lush hollows
+            c = Color.Lerp(c, H("#7C9446"), Smooth(0.55f, 0.75f, n3) * 0.18f);      // small-scale mottling
+
+            // forest floor (needles) in the tree ring, fading out toward the clearing
+            float r = p.magnitude;
+            float forest = Smooth(10f, 18f, r) * Smooth(0.35f, 0.65f, Fbm(x * 0.05f + 71f, z * 0.05f + 13f)) * 0.45f;
+            c = Color.Lerp(c, H("#7A7A44"), forest);
+
+            float jag = Mathf.PerlinNoise(x * 0.9f + 70f, z * 0.9f + 70f) - 0.5f;
+            float jag2 = Mathf.PerlinNoise(x * 2.7f + 13f, z * 2.7f + 41f) - 0.5f;
+            float dTrail = DistToTrail(p);
+            float trail = Smooth(0.95f, 0.5f, dTrail + jag * 0.4f + jag2 * 0.18f);
+            float worn = Smooth(1.75f, 0.85f, dTrail + jag * 0.9f) * Smooth(0.35f, 0.62f, n3);     // trodden, patchy edge
+            float clear = Smooth(ClearingRadius + 0.45f, ClearingRadius - 0.35f, (p - ClearingCenter).magnitude + jag * 0.7f + jag2 * 0.25f);
+            float clearWorn = Smooth(ClearingRadius + 1.4f, ClearingRadius + 0.2f, (p - ClearingCenter).magnitude + jag * 1.2f) * Smooth(0.3f, 0.6f, n3);
+            float fire = Smooth(1.7f, 1.05f, (p - FirePos).magnitude + jag * 0.4f);
+            float tents = Mathf.Max(0.6f * Smooth(2.3f, 1.4f, (p - Tent1Pos).magnitude + jag * 0.6f), 0.6f * Smooth(2.1f, 1.3f, (p - Tent2Pos).magnitude + jag * 0.6f));
+            float dirt = Mathf.Max(Mathf.Max(trail, clear), Mathf.Max(fire, tents));
+            float wear = Mathf.Max(worn, clearWorn) * (1f - dirt);
+
+            Color dirtC = Color.Lerp(H("#B8946A"), H("#9C7A57"), Fbm(x * 0.5f + 5f, z * 0.5f + 9f));
+            dirtC = Color.Lerp(dirtC, H("#CBB088"), Smooth(0.25f, 0.0f, dTrail) * 0.35f);   // packed trail centre is paler
+            c = Color.Lerp(c, H("#A3A066"), wear * 0.75f);
+            c = Color.Lerp(c, dirtC, dirt);
+            float ash = Smooth(0.75f, 0.35f, (p - FirePos).magnitude + jag * 0.2f);
+            c = Color.Lerp(c, H("#5A524C"), ash * 0.85f);
+
+            float dp = (p - PondCenter).magnitude + jag * 0.5f;
+            float shore = Smooth(6.1f, 5.0f, dp);
+            c = Color.Lerp(c, H("#D3C394"), shore);
+            c = Color.Lerp(c, Color.Lerp(H("#A4A27C"), H("#3D6E72"), Smooth(4.3f, 1.2f, dp)), Smooth(4.8f, 4.3f, dp));
+
+            float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z));
+            c = Color.Lerp(c, H("#7DA445"), Smooth(PaintExtent - 24f, PaintExtent - 3f, edge));
+            c.a = Mathf.Clamp01(Mathf.Max(dirt, Mathf.Max(wear * 0.55f, shore * 0.8f)) * (1f - Smooth(PaintExtent - 24f, PaintExtent - 3f, edge)));
+            return c;
+        }
+
+        static Texture2D HikeGroundPaintTexture()
+        {
+            Folder(HikeTex);
+            string path = HikeTex + "/T_HikeGroundPaint.png";
+            int N = HikePaintRes;
+            var px = new Color32[N * N];
+            float step = PaintExtent * 2f / N;
+            for (int y = 0; y < N; y++)
+            {
+                float z = -PaintExtent + (y + 0.5f) * step;
+                for (int x = 0; x < N; x++)
+                    px[y * N + x] = HikePaint(-PaintExtent + (x + 0.5f) * step, z);
+            }
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false);
+            tex.SetPixels32(px);
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            return HikeTexture("T_HikeGroundPaint.png", 1024, false, false, true);
+        }
+
+        static Mesh HikeTerrainMesh()
+        {
+            int n = TerrainCells + 1;
+            var verts = new Vector3[n * n];
+            var uvs = new Vector2[n * n];
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    float u = i / (float)TerrainCells, v = j / (float)TerrainCells;
+                    float x = Warp(u) * TerrainExtent, z = Warp(v) * TerrainExtent;
+                    verts[j * n + i] = new Vector3(x, GroundHeight(x, z), z);
+                    uvs[j * n + i] = new Vector2((x + PaintExtent) / (2f * PaintExtent), (z + PaintExtent) / (2f * PaintExtent));
+                }
+            var tris = new int[TerrainCells * TerrainCells * 6];
+            int k = 0;
+            for (int j = 0; j < TerrainCells; j++)
+                for (int i = 0; i < TerrainCells; i++)
+                {
+                    int a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+                    tris[k++] = a; tris[k++] = c; tris[k++] = b;
+                    tris[k++] = b; tris[k++] = c; tris[k++] = d;
+                }
+            var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return Save("EnvTerrain", mesh);
+        }
+
+        /// <summary>Hiking terrain on SplintIt/HikingGround (paint + grass / trail detail maps). Falls back to the
+        /// original lit ground when the shader or the detail textures are unavailable.</summary>
+        static void BuildHikingGround(Transform env)
+        {
+            var sh = HikeShader("SplintIt/HikingGround");
+            var grass = HikeTexture("T_GroundDetail_Grass.png", 512, true);
+            var dirt = HikeTexture("T_GroundDetail_Dirt.png", 512, true);
+            if (sh == null || grass == null || dirt == null) { BuildGround(env); return; }
+            var paint = HikeGroundPaintTexture();
+            var m = HikeMaterial("M_HikeGround", sh);
+            HikeSetBaseMap(m, paint, Color.white);
+            m.SetTexture("_GrassDetail", grass);
+            m.SetTexture("_DirtDetail", dirt);
+            m.SetFloat("_GrassTiling", 1.7f);
+            m.SetFloat("_DirtTiling", 1.4f);
+            m.SetFloat("_DetailStrength", 0.85f);
+            m.SetFloat("_DetailFade", 40f);
+            m.SetFloat("_Wrap", 0.1f);
+            m.SetColor("_ShadowTint", H("#C7D3EE"));
+
+            var go = MeshObj("Ground", HikeTerrainMesh(), env, Vector3.zero, Vector3.one, m, Quaternion.identity, false);
+            var col = go.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, -0.1f, 0f);
+            col.size = new Vector3(300f, 0.2f, 300f);
+        }
+
         static float Warp(float u)
         {
             float s = u * 2f - 1f;
@@ -289,6 +437,7 @@ namespace SplintIt.EditorTools
             var r = new System.Random(seed);
             var v = new List<Vector3>();
             var nrm = new List<Vector3>();
+            var col = new List<Color>();
             var t = new List<int>();
             for (int b = 0; b < blades; b++)
             {
@@ -304,14 +453,17 @@ namespace SplintIt.EditorTools
                     float a = rot + q * Mathf.PI * 2f / 3f;
                     v.Add(c + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * width);
                     nrm.Add(Vector3.up);
+                    col.Add(new Color(1f, 1f, 1f, 0f));      // root: no sway
                 }
                 v.Add(c + lean + Vector3.up * h);
                 nrm.Add(Vector3.up);
+                col.Add(new Color(1f, 1f, 1f, h / Mathf.Max(1e-4f, maxH)));   // tip: full sway for the tallest blade
                 t.AddRange(new[] { s, s + 3, s + 1, s + 1, s + 3, s + 2, s + 2, s + 3, s });
             }
             var m = new Mesh();
             m.SetVertices(v);
             m.SetNormals(nrm);
+            m.SetColors(col);
             m.SetTriangles(t, 0);
             m.RecalculateBounds();
             return Save(key, m);
@@ -362,13 +514,16 @@ namespace SplintIt.EditorTools
             Mesh head = Cone("EnvFlowerHead", 5, 1f, 0.35f, 0f);
             Mesh pebble = Ico(2);
 
-            var grassA = new EnvBatch(); var grassB = new EnvBatch(); var reeds = new EnvBatch();
+            // grass split into 4 quadrants so the off-screen half is culled
+            var grassA = new[] { new EnvBatch(), new EnvBatch(), new EnvBatch(), new EnvBatch() };
+            var grassB = new[] { new EnvBatch(), new EnvBatch(), new EnvBatch(), new EnvBatch() };
+            var reeds = new EnvBatch();
             var stems = new EnvBatch(); var centers = new EnvBatch();
             var petals = new[] { new EnvBatch(), new EnvBatch(), new EnvBatch(), new EnvBatch() };
             var pebA = new EnvBatch(); var pebB = new EnvBatch();
 
             int placed = 0, guard = 0;
-            while (placed < 1500 && guard++ < 16000)
+            while (placed < 1100 && guard++ < 16000)
             {
                 Vector2 p = new Vector2(R(-34f, 34f), R(-30f, 38f));
                 float edge = Mathf.Min((p - ClearingCenter).magnitude - ClearingRadius, DistToTrail(p) - 0.9f);
@@ -376,7 +531,8 @@ namespace SplintIt.EditorTools
                 if (r.NextDouble() > keep) continue;
                 if (!GroundCoverSpot(p, 0f)) continue;
                 float s = R(0.8f, 1.5f);
-                var b = r.NextDouble() < 0.55 ? grassA : grassB;
+                int quad = (p.x >= 0f ? 1 : 0) + (p.y >= 0f ? 2 : 0);
+                var b = r.NextDouble() < 0.55 ? grassA[quad] : grassB[quad];
                 b.Add(tufts[r.Next(tufts.Length)], OnGround(p, -0.01f), Quaternion.Euler(0, R(0, 360), 0), new Vector3(s, s * R(0.85f, 1.25f), s));
                 placed++;
             }
@@ -428,14 +584,20 @@ namespace SplintIt.EditorTools
                     batch.Add(pebble, OnGround(p, s * 0.05f), Quaternion.Euler(R(0, 360), R(0, 360), R(0, 360)), new Vector3(s, s * R(0.5f, 0.8f), s * R(0.8f, 1.2f)));
                 }
             }
-            Bake("EnvGrassA", root, grassA, LE("EnvGrassA", "#6E9A46", 0.05f), false);
-            Bake("EnvGrassB", root, grassB, LE("EnvGrassB", "#84AC52", 0.05f), false);
-            Bake("EnvReeds", root, reeds, LE("EnvReeds", "#6C8F46", 0.05f), false);
-            Bake("EnvStems", root, stems, LE("EnvStem", "#5E8C42", 0.05f), false);
-            Bake("EnvFlowerCenters", root, centers, LE("EnvFlowerCenter", "#EDB23A", 0.1f), false);
+            // wind: grass/reeds/stems sway by their tip vertex colours; flower heads and centres sit on stem tips
+            // (weight 1) with the stems' strength, so heads stay attached to the stems while they move
+            const float StemWind = 0.02f;
+            for (int qd = 0; qd < 4; qd++)
+            {
+                Bake("EnvGrassA" + qd, root, grassA[qd], WindLE("EnvGrassA", "#6E9A46", 0.025f), false);
+                Bake("EnvGrassB" + qd, root, grassB[qd], WindLE("EnvGrassB", "#84AC52", 0.025f), false);
+            }
+            Bake("EnvReeds", root, reeds, WindLE("EnvReeds", "#6C8F46", 0.06f), false);
+            Bake("EnvStems", root, stems, WindLE("EnvStem", "#5E8C42", StemWind), false);
+            Bake("EnvFlowerCenters", root, centers, WindLE("EnvFlowerCenter", "#EDB23A", StemWind, false), false);
             string[] petalHex = { "#F3EFE4", "#F0D366", "#E7A3BB", "#B8A3DE" };
             for (int i = 0; i < petals.Length; i++)
-                Bake("EnvPetals" + i, root, petals[i], LE("EnvPetal" + i, petalHex[i], 0.15f), false);
+                Bake("EnvPetals" + i, root, petals[i], WindLE("EnvPetal" + i, petalHex[i], StemWind, false), false);
             Bake("EnvPebblesA", root, pebA, LE("EnvPebbleA", "#958F85", 0.1f), false);
             Bake("EnvPebblesB", root, pebB, LE("EnvPebbleB", "#7C776F", 0.1f), false);
         }

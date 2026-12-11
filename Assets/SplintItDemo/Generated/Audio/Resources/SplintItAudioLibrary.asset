@@ -51,68 +51,228 @@ MonoBehaviour:
     volume: 0.45
   voices:
   - key: help
-    text: Ow... my arm! Can you help me?
+    text: Ahh, my arm... mate, can you help me?
+    trigger: Ow... my arm! Can you help me?
     clip: {fileID: 8300000, guid: bb583812b8d7dd446a86e4b69045ac13, type: 3}
+    group: help
+    mood: 0
+  - key: help_b
+    text: Ow, ow... my arm's proper killing me. Help us out, bruv?
+    trigger: Ow, ow... my arm's proper killing me. Help us out, bruv?
+    clip: {fileID: 8300000, guid: b947c89a5994cfb45a5d4bfbd5189d93, type: 3}
+    group: help
+    mood: 0
+  - key: help_c
+    text: Oi, mate! My arm... can you help me, yeah?
+    trigger: Oi, mate! My arm... can you help me, yeah?
+    clip: {fileID: 8300000, guid: b3bafb8ebb2c0c14b98dfb329ac875b7, type: 3}
+    group: help
+    mood: 0
   - key: whoa
-    text: Whoa-!
+    text: Whoa, whoa-!
+    trigger: Whoa-!
     clip: {fileID: 8300000, guid: af75ac45cc9902744a3cfa41fa70d226, type: 3}
+    group: whoa
+    mood: 0
   - key: collapse
-    text: Aah! My arm...
+    text: Ahh! My arm, man...
+    trigger: Aah! My arm...
     clip: {fileID: 8300000, guid: d34710a0230e38247a83fab6c4bd1328, type: 3}
+    group: collapse
+    mood: 0
+  - key: collapse_b
+    text: Ahh! Nah, nah... my arm...
+    trigger: Ahh! Nah, nah... my arm...
+    clip: {fileID: 8300000, guid: 6cf31a8addceeff4b83838153123c7e5, type: 3}
+    group: collapse
+    mood: 0
   - key: briefing
-    text: I slipped... my arm hurts. I can't move it.
+    text: I slipped, innit... my arm's proper killing me. I can't move it.
+    trigger: I slipped, innit... my arm's proper killing me. I can't move it.
     clip: {fileID: 8300000, guid: 6792b7524af17ce4cbd944c6c354f9c4, type: 3}
+    group: briefing
+    mood: 0
+  - key: briefing_b
+    text: Bruv, I went flying on them rocks... I think it's broken. I can't move it.
+    trigger: Bruv, I went flying on them rocks... I think it's broken. I can't move it.
+    clip: {fileID: 8300000, guid: 411f6946f53565a4bb99642c0ba0ab4a, type: 3}
+    group: briefing
+    mood: 0
   - key: start_guided
-    text: Thanks for helping. Take your time.
+    text: Cheers for stopping, fam. Take your time, yeah?
+    trigger: Thanks for helping. Take your time.
     clip: {fileID: 8300000, guid: 0e5265f1a5799ac46a33fe09f6b538bb, type: 3}
+    group: start_guided
+    mood: 0
+  - key: start_guided_b
+    text: You're a lifesaver, bruv. No rush, yeah?
+    trigger: You're a lifesaver, bruv. No rush, yeah?
+    clip: {fileID: 8300000, guid: 71b7e4a9f580628458ac7f50d140f9bd, type: 3}
+    group: start_guided
+    mood: 0
   - key: start_eval
-    text: It really hurts... please hurry!
+    text: It's well painful, bruv... be quick, yeah?
+    trigger: It really hurts... please hurry!
     clip: {fileID: 8300000, guid: 51e8295d5364aaa4d84ffad09a8ad9c0, type: 3}
+    group: start_eval
+    mood: 0
+  - key: start_eval_b
+    text: Mate, it's killing me... hurry up, please!
+    trigger: Mate, it's killing me... hurry up, please!
+    clip: {fileID: 8300000, guid: f5cdea7ed4b6ef6449858c7096b18532, type: 3}
+    group: start_eval
+    mood: 0
   - key: step_support
-    text: Okay, that gives my arm something firm.
+    text: Okay, that's solid... my arm's got summat firm now.
+    trigger: Okay, that gives my arm something firm.
     clip: {fileID: 8300000, guid: 4e2e4aab22675694d8e3c679318c6056, type: 3}
+    group: step_support
+    mood: 0
+  - key: step_support_b
+    text: Yeah, that's it... that keeps it straight, innit.
+    trigger: Yeah, that's it... that keeps it straight, innit.
+    clip: {fileID: 8300000, guid: e7db29ebd26056b49986c1853d9cdcef, type: 3}
+    group: step_support
+    mood: 0
   - key: step_padding
-    text: That's softer. Better!
+    text: Ahh, that's softer. Much better.
+    trigger: That's softer. Better!
     clip: {fileID: 8300000, guid: fec8bd0fff5bf0e4d894ff62c2026e31, type: 3}
+    group: step_padding
+    mood: 1
+  - key: step_padding_b
+    text: Safe, that padding's helping, you know.
+    trigger: Safe, that padding's helping, you know.
+    clip: {fileID: 8300000, guid: 46f022b0512dff348ab077513298773e, type: 3}
+    group: step_padding
+    mood: 1
   - key: step_straps
-    text: Almost there... hold it snug.
+    text: Nearly there, bruv... keep it snug.
+    trigger: Almost there... hold it snug.
     clip: {fileID: 8300000, guid: 94fe57e84e1f660478a3502ed8075253, type: 3}
+    group: step_straps
+    mood: 1
+  - key: step_straps_b
+    text: Almost done, yeah... nice and snug.
+    trigger: Almost done, yeah... nice and snug.
+    clip: {fileID: 8300000, guid: 3ec6ab517c5f6e04ca81626c943cb7f8, type: 3}
+    group: step_straps
+    mood: 1
   - key: step_done
-    text: That feels steady. Can you check it?
+    text: That feels proper steady. Check it, yeah?
+    trigger: That feels steady. Can you check it?
     clip: {fileID: 8300000, guid: ac165986d77e96b4f9054bd80a0ba6b0, type: 3}
+    group: step_done
+    mood: 1
+  - key: step_done_b
+    text: Rah, that's solid now. Can you check it over?
+    trigger: Rah, that's solid now. Can you check it over?
+    clip: {fileID: 8300000, guid: e456246f0a9a69e43baf54abb1723ff5, type: 3}
+    group: step_done
+    mood: 1
   - key: thanks
-    text: Thank you! That feels so much better.
+    text: Safe, cheers bruv! That's so much better.
+    trigger: Thank you! That feels so much better.
     clip: {fileID: 8300000, guid: a28261b57074f2144b910f0519ee61e6, type: 3}
+    group: thanks
+    mood: 2
+  - key: thanks_b
+    text: Phew... you're a lifesaver, fam. Thank you.
+    trigger: Phew... you're a lifesaver, fam. Thank you.
+    clip: {fileID: 8300000, guid: c7341b21e992d0045aedead04a9af2bb, type: 3}
+    group: thanks
+    mood: 2
+  - key: thanks_c
+    text: Cheers, mate, honestly... that feels loads better.
+    trigger: Cheers, mate, honestly... that feels loads better.
+    clip: {fileID: 8300000, guid: d2a64aed4d917d745bd39ebd143dc787, type: 3}
+    group: thanks
+    mood: 2
   - key: fail
-    text: It still hurts... let's try again.
+    text: Nah, it still hurts... let's try again, yeah?
+    trigger: It still hurts... let's try again.
     clip: {fileID: 8300000, guid: cb214149df1575546b8a02d0b29a08df, type: 3}
+    group: fail
+    mood: 0
+  - key: fail_b
+    text: Ah, it's still well sore... can we try again?
+    trigger: Ah, it's still well sore... can we try again?
+    clip: {fileID: 8300000, guid: 06d2579413ae2504695d129481ced821, type: 3}
+    group: fail
+    mood: 0
   - key: pain_1
-    text: Ouch! Careful...
+    text: Careful, careful! That's well sore...
+    trigger: Careful, careful! That's well sore...
     clip: {fileID: 8300000, guid: c763b26d9e6d0a04ba76fd9cd7541d26, type: 3}
+    group: pain_1
+    mood: 0
   - key: pain_2
-    text: Ow, that hurts!
+    text: Ow! Allow it, bruv!
+    trigger: Ow! Allow it, bruv!
     clip: {fileID: 8300000, guid: d78c8639a84e5f24a902deeb404025da, type: 3}
+    group: pain_2
+    mood: 0
   - key: pain_3
-    text: Easy... please be gentle.
+    text: Easy, easy... gently, yeah?
+    trigger: Easy, easy... gently, yeah?
     clip: {fileID: 8300000, guid: afd1b41948b84de4e986c873076291ed, type: 3}
+    group: pain_3
+    mood: 0
+  - key: pain_4
+    text: Ahh! Don't move it like that!
+    trigger: Ahh! Don't move it like that!
+    clip: {fileID: 8300000, guid: d8f2e8c624bd5bf46bee37edeb3eb890, type: 3}
+    group: pain_4
+    mood: 0
+  - key: pain_5
+    text: Ow, ow... mind the arm, mate!
+    trigger: Ow, ow... mind the arm, mate!
+    clip: {fileID: 8300000, guid: d4622200a324c3e4cbb22f73fe7d4591, type: 3}
+    group: pain_5
+    mood: 0
   - key: hint_support
-    text: Find something stiff to keep my arm straight.
+    text: Find summat stiff to keep my arm straight. A stick, anything, yeah?
+    trigger: Find summat stiff to keep my arm straight. A stick, anything, yeah?
     clip: {fileID: 8300000, guid: 945356a854f5dbb4ebc93853964c5e26, type: 3}
+    group: hint_support
+    mood: 0
   - key: hint_padding
-    text: Put something soft on it first, please.
+    text: Pad it out first, yeah? Summat soft, like a jacket.
+    trigger: Pad it out first, yeah? Summat soft, like a jacket.
     clip: {fileID: 8300000, guid: 49ea3a25083b4834b8c790a64d93d5a6, type: 3}
+    group: hint_padding
+    mood: 0
   - key: hint_straps
-    text: Now tie it, above and below where it hurts.
+    text: Now tie it on... above and below where it hurts.
+    trigger: Now tie it on... above and below where it hurts.
     clip: {fileID: 8300000, guid: cd26b1400c6bd194cb270a7a7863274d, type: 3}
+    group: hint_straps
+    mood: 1
   - key: hint_check
-    text: I think it's ready. Can you check it?
+    text: I reckon that's it. Can you check it, yeah?
+    trigger: I reckon that's it. Can you check it, yeah?
     clip: {fileID: 8300000, guid: 3a92c5dc5623e5143a1f8ac2aaab4865, type: 3}
+    group: hint_check
+    mood: 1
+  lipSync: {fileID: 11400000, guid: a0f845003b5d54b4b9a453b8f3a992d4, type: 2}
+  voiceEngine: kokoro:bm_daniel:london|pp5|105790f3
   forest: {fileID: 8300000, guid: b74e8afe1731564438d1182d7c8a285b, type: 3}
   park: {fileID: 8300000, guid: a56442b9f898a8742ae2430515369836, type: 3}
   road: {fileID: 8300000, guid: 1b948138e9b121943a9e58ce51a18ef4, type: 3}
   menuMusic: {fileID: 8300000, guid: c5de8cfcfa3c8fd4fab1db8ff6c599c5, type: 3}
   heartbeat: {fileID: 8300000, guid: cbfbab17680b35e4d9626366fdb98eec, type: 3}
-  ambientVolume: 0.45
+  birds:
+  - {fileID: 8300000, guid: 538e0f3729d53f94780f1fc33f4d26ea, type: 3}
+  - {fileID: 8300000, guid: 8754690616f099e42bccdecbab213a13, type: 3}
+  - {fileID: 8300000, guid: 42481323f2c80604db38eaffdfe7d514, type: 3}
+  - {fileID: 8300000, guid: c681f78a67eb0264a81893444ece813a, type: 3}
+  fireCrackle: {fileID: 8300000, guid: 5df10590937396943807cbea820268d0, type: 3}
+  carPass: {fileID: 8300000, guid: 6bf321712e505a546ba000f5ac07ed26, type: 3}
+  trafficHum: {fileID: 8300000, guid: b8aa55243ba9eb64b87cee4dcca4c0b8, type: 3}
+  breath: {fileID: 8300000, guid: b0520003c21c20a45a804ff90d463473, type: 3}
+  ambientVolume: 0.3
+  emitterVolume: 0.6
+  breathVolume: 0.35
   musicVolume: 0.22
   voiceVolume: 0.9
   vignetteMaterial: {fileID: 2100000, guid: dbd6b1bae414b34459ce741263007ece, type: 2}

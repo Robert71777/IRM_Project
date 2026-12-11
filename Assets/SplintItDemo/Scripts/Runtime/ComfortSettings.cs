@@ -3,36 +3,61 @@ using UnityEngine;
 
 namespace SplintIt
 {
-    /// <summary>Seated/standing toggle and a manual height offset, applied to the XR Origin and stored
-    /// locally through SaveSystem. Changed from the pause screen; DemoFlow calls ToggleSeated/AdjustHeight
-    /// and shows Describe() on the button label.</summary>
+    /// <summary>Seated/standing toggle, a manual height offset, eye-height calibration and recentring, stored
+    /// locally through SaveSystem. DemoFlow calls ToggleSeated/AdjustHeight/Recenter/CalibrateEyeHeight and
+    /// shows Describe() on the pause-menu button label.
+    ///
+    /// The offset is applied ON TOP of what the XR Origin itself wants for the camera floor offset (0 m in Floor
+    /// tracking mode, CameraYOffset in Device mode / the XR Device Simulator). It is never captured once at Awake:
+    /// XROrigin rewrites the floor-offset object when the tracking origin mode is applied (after Awake, and again
+    /// on every tracking-origin change), which used to drop saved seated/height preferences and made the first
+    /// press jump ~1.1 m. LateUpdate re-applies the offset whenever XROrigin resets it.
+    ///
+    /// The rig root is not moved vertically on purpose: the XRI Starter Assets rig can carry a CharacterController
+    /// + gravity, which would pull a raised origin straight back to the floor.</summary>
+    [DefaultExecutionOrder(100)]
     public class ComfortSettings : MonoBehaviour
     {
         [Tooltip("Extra floor height added in seated mode so a seated player reaches the arm and tables.")]
         public float seatedBoost = 0.35f;
         public float minOffset = -0.4f;
         public float maxOffset = 0.8f;
+        [Tooltip("Eye height CalibrateEyeHeight() aims for (an average standing adult).")]
+        public float targetEyeHeight = 1.6f;
 
         XROrigin origin;
-
-        // Baseline floor-offset height captured at startup. In Floor tracking mode the runtime supplies the
-        // real standing height and this is ~0; in the editor / XR Device Simulator the scene builder seeds it
-        // with CameraYOffset (~1.6 m) so the eyes start above the ground. Comfort offsets are applied ON TOP
-        // of this baseline so toggling Seated/Height never drops the camera back under the map.
-        float baseHeight;
+        Transform offsetObject;
+        bool hasAnchor;
+        Vector3 anchorPosition;
+        Vector3 anchorForward = Vector3.forward;
 
         void Awake()
         {
             origin = FindFirstObjectByType<XROrigin>();
             if (origin != null)
-            {
-                var offsetObject = origin.CameraFloorOffsetObject != null
-                    ? origin.CameraFloorOffsetObject.transform
-                    : origin.transform;
-                baseHeight = offsetObject.localPosition.y;
-            }
+                offsetObject = origin.CameraFloorOffsetObject != null ? origin.CameraFloorOffsetObject.transform : null;
             SaveSystem.Load();
+        }
+
+        void Start()
+        {
+            // The authored play spot: where the rig stands and faces when the scene starts.
+            if (origin != null)
+            {
+                Transform root = origin.Origin != null ? origin.Origin.transform : origin.transform;
+                anchorPosition = root.position;
+                Vector3 f = Vector3.ProjectOnPlane(root.forward, Vector3.up);
+                anchorForward = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
+                hasAnchor = true;
+            }
             Apply();
+        }
+
+        void LateUpdate()
+        {
+            if (offsetObject == null) return;
+            float want = BaseHeight() + Extra;
+            if (Mathf.Abs(offsetObject.localPosition.y - want) > 0.0005f) Apply();
         }
 
         public bool Seated
@@ -46,6 +71,8 @@ namespace SplintIt
             get => SaveSystem.Data.heightOffset;
             private set => SaveSystem.Data.heightOffset = Mathf.Clamp(value, minOffset, maxOffset);
         }
+
+        float Extra => HeightOffset + (Seated ? seatedBoost : 0f);
 
         public void ToggleSeated()
         {
@@ -61,6 +88,31 @@ namespace SplintIt
             SaveSystem.SavePreferences();
         }
 
+        /// <summary>Turn and move the rig so the player's head is back on the authored play spot, facing the
+        /// patient. Height is kept (only X/Z move). Safe to call any time; used at the start of every round.</summary>
+        public void Recenter()
+        {
+            if (origin == null || origin.Camera == null || !hasAnchor) return;
+            Transform cam = origin.Camera.transform;
+            origin.MatchOriginUpCameraForward(Vector3.up, anchorForward);
+            Vector3 target = new Vector3(anchorPosition.x, cam.position.y, anchorPosition.z);
+            origin.MoveCameraToWorldLocation(target);
+            Physics.SyncTransforms();   // keep a CharacterController on the rig in step with the teleport
+        }
+
+        /// <summary>"Stand (or sit) naturally and press": sets the height offset so the current pose gives a
+        /// standard eye height. Works for seated players without toggling Seated.</summary>
+        public void CalibrateEyeHeight()
+        {
+            if (origin == null || origin.Camera == null) return;
+            Transform root = origin.Origin != null ? origin.Origin.transform : origin.transform;
+            float eye = origin.Camera.transform.position.y - root.position.y;
+            float raw = eye - Extra;                            // what the headset alone reports
+            HeightOffset = targetEyeHeight - raw - (Seated ? seatedBoost : 0f);
+            Apply();
+            SaveSystem.SavePreferences();
+        }
+
         /// <summary>Button label text: current mode + offset in centimetres.</summary>
         public string Describe()
         {
@@ -69,18 +121,20 @@ namespace SplintIt
             return (Seated ? "Seated" : "Standing") + "  (" + sign + cm + " cm)";
         }
 
+        /// <summary>What XROrigin itself puts on the floor-offset object for the current tracking mode.</summary>
+        float BaseHeight()
+        {
+            if (origin == null) return 0f;
+            return origin.CurrentTrackingOriginMode == UnityEngine.XR.TrackingOriginModeFlags.Floor ? 0f : origin.CameraYOffset;
+        }
+
         void Apply()
         {
             if (origin == null) return;
-            float total = baseHeight + HeightOffset + (Seated ? seatedBoost : 0f);
-
-            // Move the XR Origin's camera-floor offset object (the documented way to raise/lower the view).
-            // Fall back to the origin transform if no dedicated offset object is set.
-            var offsetObject = origin.CameraFloorOffsetObject != null
-                ? origin.CameraFloorOffsetObject.transform
-                : origin.transform;
+            if (offsetObject == null && origin.CameraFloorOffsetObject != null) offsetObject = origin.CameraFloorOffsetObject.transform;
+            if (offsetObject == null) return;
             var p = offsetObject.localPosition;
-            offsetObject.localPosition = new Vector3(p.x, total, p.z);
+            offsetObject.localPosition = new Vector3(p.x, BaseHeight() + Extra, p.z);
         }
     }
 }

@@ -7,6 +7,10 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Comfort;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
 namespace SplintIt.EditorTools
@@ -284,180 +288,394 @@ namespace SplintIt.EditorTools
             return new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d);
         }
 
+        // ------------------------------------------------------------------ hiking landscape (v2: Blender / Poly Haven art)
+
+        static readonly string[] HikePines = { "Gen_Pine0", "Gen_Pine1", "Gen_Pine2" };
+        static readonly string[] HikeBroads = { "Gen_Broad0", "Gen_Broad1", "Gen_Broad2" };
+        static readonly List<Vector2> hikeTreeSpots = new List<Vector2>();
+        static readonly List<Vector2> hikeFernSeeds = new List<Vector2>();
+
+        // camp layout (x, z). The fire / tents / sign constants live in EnvGround (they also shape the ground paint).
+        static readonly Vector2[] HikeSeatStumps = { new Vector2(-3.15f, 3.95f), new Vector2(-4.7f, 4.6f) };
+        static readonly Vector2 HikeChopStumpPos = new Vector2(-6.4f, 5.4f);
+        static readonly Vector2 HikeCoolerPos = new Vector2(-1.35f, 6.45f);
+        static readonly Vector2[] HikeCampBoulders = { new Vector2(-6.9f, 2.5f), new Vector2(-6.0f, 1.8f), new Vector2(-7.6f, 3.5f) };
+        static readonly Vector2[] HikeFallenLogs = { new Vector2(-9.0f, 6.2f), new Vector2(3.8f, 16.8f), new Vector2(10.8f, 2.2f), new Vector2(-5.2f, 19.5f) };
+        static readonly float[] HikeFallenLogYaw = { 78f, 32f, -24f, 105f };
+
         static void BuildLandscape(Transform env)
         {
-            BuildGround(env);
+            ResetHikeArtCache();
+            ApplyHikingLook(env);
+            BuildHikingGround(env);
+            BuildHikingMountains(env);
 
-            var water = MeshObj("Pond", BlobDisc("EnvPondDisc", 30, 0.06f, 91), env, new Vector3(PondCenter.x, 0.03f, PondCenter.y), new Vector3(4.55f, 1f, 4.55f), WaterMat("Water", "#6FB6CF", 0.62f, 0.93f), Quaternion.Euler(0, 17, 0), false);
+            var water = MeshObj("Pond", BlobDisc("EnvPondDisc", 30, 0.06f, 91), env, new Vector3(PondCenter.x, 0.03f, PondCenter.y), new Vector3(4.55f, 1f, 4.55f), WaterMat("Water", "#5FA9C4", 0.66f, 0.93f), Quaternion.Euler(0, 17, 0), false);
             water.GetComponent<MeshRenderer>().receiveShadows = true;
+            var lilies = new PropBatch();
             var lily = LE("Lily", "#5E9A55", 0.2f);
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 9; i++)
             {
                 Vector2 o = new Vector2(Rf(-3f, 3f), Rf(-3f, 3f));
                 if (o.magnitude > 3.4f || o.magnitude < 1.2f) continue;
-                MeshObj("LilyPad", BlobDisc("EnvLilyDisc", 9, 0.12f, 92), env, new Vector3(PondCenter.x + o.x, 0.04f, PondCenter.y + o.y), Vector3.one * Rf(0.22f, 0.34f), lily, Quaternion.Euler(0, Rf(0, 360), 0), false);
+                lilies.Add(lily, BlobDisc("EnvLilyDisc", 9, 0.12f, 92), new Vector3(PondCenter.x + o.x, 0.04f, PondCenter.y + o.y), Quaternion.Euler(0, Rf(0, 360), 0), Vector3.one * Rf(0.22f, 0.34f));
             }
+            BakeProps(lilies, env, "LilyPads", "HikeLilies", false);
 
-            string[] hillCols = { "#7BA862", "#5F9668", "#8BB26C", "#6D9F63" };
-            for (int i = 0; i < 18; i++)
+            CloudRing(env, 11, 4711);          // "Clouds": baked into one mesh, drifts (PolishEnvironment)
+            BuildHikingTrees(env);
+            BuildHikingRocksAndLogs(env);
+            BuildHikingPlants(env);
+            BuildGroundCover(env);
+        }
+
+        static bool HikeTreeSpacingOk(Vector2 p, float min)
+        {
+            float m2 = min * min;
+            foreach (var q in hikeTreeSpots) if ((q - p).sqrMagnitude < m2) return false;
+            return true;
+        }
+
+        /// <summary>Near forest (8-44 m): ~105 stylised pines / broadleaves in clumps and glades, batched into 2 x 12
+        /// sector chunks: inner ring (&lt;20 m) LOD0 -> LOD1, outer ring LOD1 -> LOD2. Forest belt (44-90 m): ~340 LOD2
+        /// trees in 8 sector chunks. All on the one palette material.</summary>
+        static void BuildHikingTrees(Transform env)
+        {
+            var r = new System.Random(311);
+            System.Func<float, float, float> R = (a, b) => a + (float)r.NextDouble() * (b - a);
+            var pal = HikePaletteMat();
+            var root = new GameObject("Forest").transform;
+            root.SetParent(env, false);
+            hikeTreeSpots.Clear();
+            hikeFernSeeds.Clear();
+
+            const int Sectors = 12;
+            var lod0 = new PropBatch[Sectors * 2];
+            var lod1 = new PropBatch[Sectors * 2];
+            for (int i = 0; i < lod0.Length; i++) { lod0[i] = new PropBatch(); lod1[i] = new PropBatch(); }
+            System.Action<Vector2, bool, float, int> plant = (p, pine, s, variant) =>
             {
-                Vector2 p = RandomRing(52f, 92f);
-                MeshObj("Hill", Ico(1 + i % 3), env, OnGround(p, -3f), new Vector3(Rf(20, 38), Rf(7, 16), Rf(16, 30)), LE("Hill" + (i % 4), hillCols[i % 4], 0.03f), Quaternion.Euler(0, Rf(0, 360), 0), false);
+                string name = pine ? HikePines[variant % 3] : HikeBroads[variant % 3];
+                float ang = Mathf.Atan2(p.y, p.x);
+                int sector = Mathf.Clamp((int)((ang + Mathf.PI) / (2f * Mathf.PI) * Sectors), 0, Sectors - 1);
+                bool inner = p.magnitude < 20f;
+                int idx = (inner ? 0 : Sectors) + sector;
+                Quaternion q = Quaternion.Euler(R(-2.5f, 2.5f), R(0f, 360f), R(-2.5f, 2.5f));
+                Vector3 pos = OnGround(p, -0.08f);
+                HikePut(lod0[idx], pal, HikeMesh("Gen_Trees", inner ? name : name + "_LOD1"), pos, q, s);
+                HikePut(lod1[idx], pal, HikeMesh("Gen_Trees", inner ? name + "_LOD1" : name + "_LOD2"), pos, q, s);
+                hikeTreeSpots.Add(p);
+                if (p.magnitude < 26f) hikeFernSeeds.Add(p);
+            };
+
+            // framing trees around the camp
+            Vector2[] hero = { new Vector2(-9.0f, 2.2f), new Vector2(9.2f, 4.4f), new Vector2(-6.2f, 13.2f), new Vector2(3.6f, 20.5f), new Vector2(-11.5f, 9.8f),
+                               new Vector2(13.0f, 13.5f), new Vector2(-7.5f, -6.5f), new Vector2(6.8f, -7.2f), new Vector2(-12.5f, -1.5f), new Vector2(12.8f, -2.5f) };
+            for (int i = 0; i < hero.Length; i++)
+                if (FreeSpot(hero[i], 2.0f)) plant(hero[i], i % 3 != 1, i % 3 != 1 ? R(0.95f, 1.2f) : R(0.95f, 1.1f), i);
+
+            int placed = 0, guard = 0;
+            while (placed < 105 && guard++ < 8000)
+            {
+                float a = R(0f, Mathf.PI * 2f), d = Mathf.Sqrt(R(8.5f * 8.5f, 44f * 44f));
+                var p = new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d);
+                if (!FreeSpot(p, 2.4f)) continue;
+                float dens = Mathf.PerlinNoise(p.x * 0.07f + 3.1f, p.y * 0.07f + 8.3f);
+                if (r.NextDouble() > Mathf.Lerp(0.12f, 1f, Smooth(0.3f, 0.62f, dens))) continue;     // clumps and glades
+                if (!HikeTreeSpacingOk(p, 2.3f)) continue;
+                bool pine = r.NextDouble() < 0.64;
+                plant(p, pine, pine ? R(0.8f, 1.22f) : R(0.85f, 1.15f), r.Next(3));
+                placed++;
             }
+            for (int i = 0; i < lod0.Length; i++)
+                if (lod0[i].order.Count > 0) HikeBakeLodChunk("HikeTrees" + i, root, lod0[i], lod1[i], false, 0.1f, 0.008f);   // trees are >= 8.5 m away: no realtime shadows
 
-            string[] mtCols = { "#8299C2", "#8E92C0", "#7A9CC4" };
-            Mesh cone = Cone("MountainCone", 6, 1f, 1.6f, 0.08f);
-            for (int i = 0; i < 14; i++)
+            var belt = new HikeSectors(8);
+            placed = 0; guard = 0;
+            while (placed < 340 && guard++ < 7000)
             {
-                float a = i * Mathf.PI * 2f / 14f + Rf(-0.1f, 0.1f), d = Rf(215f, 265f);
-                float hgt = Rf(48f, 85f), rad = Rf(34f, 50f);
-                var pos = new Vector3(Mathf.Cos(a) * d, -4f, Mathf.Sin(a) * d);
-                pos.y += GroundHeight(pos.x, pos.z);
-                var mt = new GameObject("Mountain").transform;
-                mt.SetParent(env, false); mt.position = pos;
-                MeshObj("Rock", cone, mt, Vector3.zero, new Vector3(rad, hgt / 1.6f, rad), LE("Mt" + (i % 3), mtCols[i % 3], 0.03f), Quaternion.Euler(0, Rf(0, 360), 0), false);
-                float f = 0.3f;
-                MeshObj("Snow", cone, mt, new Vector3(0, hgt * (1f - f) + 0.3f, 0), new Vector3(rad * f * 1.04f, hgt / 1.6f * f * 1.04f, rad * f * 1.04f), LE("Snow", "#F2F5FA", 0.15f), Quaternion.Euler(0, Rf(0, 360), 0), false);
+                float a = R(0f, Mathf.PI * 2f), d = R(44f, 90f);
+                var p = new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d);
+                if (DistToTrail(p) < 4f || (p - PondCenter).magnitude < 9f) continue;
+                if (!HikeTreeSpacingOk(p, 2.7f)) continue;
+                bool pine = r.NextDouble() < 0.74;
+                float s = R(1.0f, 1.45f) * (d > 66f ? 1.15f : 1f);
+                Vector3 g = OnGround(p, -0.1f);
+                HikePut(belt.At(g), pal, HikeMesh("Gen_Trees", (pine ? HikePines : HikeBroads)[r.Next(3)] + "_LOD2"), g, Quaternion.Euler(0f, R(0f, 360f), 0f), s);
+                hikeTreeSpots.Add(p);
+                placed++;
             }
+            belt.Bake(root, "ForestBelt", "HikeBelt", false);
+        }
 
-            var cloudMat = CloudMat();
-            for (int i = 0; i < 10; i++)
+        /// <summary>Scanned (Poly Haven CC0) moss rocks, fallen logs and forest stumps away from the camp.</summary>
+        static void BuildHikingRocksAndLogs(Transform env)
+        {
+            var r = new System.Random(733);
+            System.Func<float, float, float> R = (a, b) => a + (float)r.NextDouble() * (b - a);
+            var A = HikePropsA();
+            var B = HikePropsB();
+            var pal = HikePaletteMat();
+            var near = new PropBatch();
+            var farS = new HikeSectors(8);
+
+            int placed = 0, guard = 0;
+            while (placed < 38 && guard++ < 4000)
             {
-                Vector2 p = RandomRing(95f, 170f);
-                var c = new GameObject("Cloud").transform;
-                c.SetParent(env, false); c.position = new Vector3(p.x, Rf(55f, 80f), p.y);
-                c.rotation = Quaternion.Euler(0, Mathf.Atan2(p.x, p.y) * Mathf.Rad2Deg, 0);
-                int puffs = 3 + i % 3;
-                for (int k = 0; k < puffs; k++)
+                float a = R(0f, Mathf.PI * 2f), d = R(6f, 44f);
+                var p = new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d);
+                if (!FreeSpot(p, 1.6f) && p.magnitude > 8f) continue;
+                if (p.magnitude < 4.5f || !GroundCoverSpot(p, 0.3f)) continue;
+                if ((p - FirePos).magnitude < 2.5f || (p - Tent1Pos).magnitude < 3f || (p - Tent2Pos).magnitude < 3f || (p - SignPos).magnitude < 1.5f) continue;
+                float s = R(0.12f, 0.34f) * (r.NextDouble() < 0.15 ? 1.9f : 1f);
+                bool isNear = d < 18f;
+                string n = "PH_MossRock" + (1 + r.Next(6));
+                Vector3 g = OnGround(p, -0.12f * s);
+                HikePut(isNear ? near : farS.At(g), B, HikeMesh("PH_MossRocks", n + (isNear ? "" : "_LOD1")), g, Quaternion.Euler(R(-6f, 6f), R(0f, 360f), R(-6f, 6f)), s);
+                if (isNear && r.NextDouble() < 0.5) hikeFernSeeds.Add(p);
+                placed++;
+            }
+            for (int i = 0; i < 10; i++)          // pond shore stones
+            {
+                float a = i * Mathf.PI * 2f / 10f + R(-0.2f, 0.2f);
+                Vector2 p = PondCenter + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * R(4.5f, 5.3f);
+                if (p.magnitude < 6f) continue;
+                float s = R(0.08f, 0.2f);
+                Vector3 g = OnGround(p, -0.1f * s);
+                HikePut(farS.At(g), B, HikeMesh("PH_MossRocks", "PH_MossRock" + (1 + r.Next(6))), g, Quaternion.Euler(0f, R(0f, 360f), 0f), s);
+            }
+            for (int i = 0; i < HikeFallenLogs.Length; i++)
+            {
+                bool isNear = HikeFallenLogs[i].magnitude < 18f;
+                Vector3 g = OnGround(HikeFallenLogs[i], -0.04f);
+                HikePut(isNear ? near : farS.At(g), A, HikeMesh("PH_FallenLog", "PH_FallenLog" + (isNear ? "" : "_LOD1")), g, Quaternion.Euler(0f, HikeFallenLogYaw[i], 0f), 1.05f);
+                hikeFernSeeds.Add(HikeFallenLogs[i]);
+            }
+            placed = 0; guard = 0;
+            while (placed < 7 && guard++ < 600)
+            {
+                float a = R(0f, Mathf.PI * 2f), d = R(9f, 32f);
+                var p = new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d);
+                if (!FreeSpot(p, 1.8f) || !GroundCoverSpot(p, 0.3f)) continue;
+                Vector3 g = OnGround(p, -0.03f);
+                HikePut(d < 18f ? near : farS.At(g), pal, HikeMesh("Gen_Plants", "Gen_Stump" + r.Next(3)), g, Quaternion.Euler(0f, R(0f, 360f), 0f), R(0.8f, 1.2f));
+                placed++;
+            }
+            BakeProps(near, env, "RocksNear", "HikeRocksNear", false);
+            farS.Bake(env, "RocksFar", "HikeRocksFar", false);
+        }
+
+        /// <summary>Ferns (alpha-tested, kept small), bushes and mushroom clusters.</summary>
+        static void BuildHikingPlants(Transform env)
+        {
+            var r = new System.Random(919);
+            System.Func<float, float, float> R = (a, b) => a + (float)r.NextDouble() * (b - a);
+            var pal = HikePaletteMat();
+            var fernMat = HikeFernMat();
+            var ferns = new HikeSectors(8);
+            var plants = new HikeSectors(8);
+            string[] fernNames = { "PH_FernA", "PH_FernB", "PH_FernC", "PH_FernD" };
+
+            int ferned = 0;
+            foreach (var seed in hikeFernSeeds)
+            {
+                if (ferned >= 42) break;
+                int n = r.NextDouble() < 0.55 ? 1 : 2;
+                for (int k = 0; k < n; k++)
                 {
-                    float x = (k - (puffs - 1) * 0.5f) * Rf(6f, 8f);
-                    float s = Rf(9f, 13f) * (1f - Mathf.Abs(x) * 0.03f);
-                    MeshObj("Puff", Ico(0), c, new Vector3(x, Rf(0f, 1.5f) + s * 0.1f, Rf(-2.5f, 2.5f)), new Vector3(s, s * 0.5f, s * 0.75f), cloudMat, Quaternion.Euler(Rf(-8f, 8f), Rf(0, 360), 0), false);
+                    float a = R(0f, Mathf.PI * 2f), d = R(0.7f, 1.6f);
+                    var p = seed + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
+                    if (p.magnitude < 6.5f || !GroundCoverSpot(p, 0.2f) || DistToTrail(p) < 1.4f) continue;
+                    Vector3 g = OnGround(p, -0.03f);
+                    string fern = r.NextDouble() < 0.7 ? (r.NextDouble() < 0.5 ? "PH_FernA" : "PH_FernD") : fernNames[r.Next(4)];   // mostly the 420-tri fronds
+                    HikePut(ferns.At(g), fernMat, HikeMesh("PH_Ferns", fern), g, Quaternion.Euler(R(-4f, 4f), R(0f, 360f), R(-4f, 4f)), R(0.9f, 1.5f));
+                    ferned++;
                 }
             }
 
-            string[] canopy = { "#7FAE4E", "#6AA25A", "#8DB85A", "#D3B65A", "#CF8C57", "#5F9A55" };
+            string[] bushNames = { "Gen_Bush0", "Gen_Bush1", "Gen_Bush2" };
             int placed = 0, guard = 0;
-            while (placed < 70 && guard++ < 1000)
+            while (placed < 40 && guard++ < 3000)
             {
-                Vector2 p = RandomRing(8f, 42f);
-                if (!FreeSpot(p, 2.6f)) continue;
-                float s = Rf(0.8f, 1.7f);
-                if (rng.NextDouble() < 0.55) Pine(env, OnGround(p, -0.05f), s, rng.Next(2));
-                else RoundTree(env, OnGround(p, -0.05f), s, canopy[rng.Next(canopy.Length)]);
+                float a = R(0f, Mathf.PI * 2f), d = R(7f, 38f);
+                var p = new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d);
+                if (!FreeSpot(p, 1.9f) || !GroundCoverSpot(p, 0.5f)) continue;
+                Vector3 g = OnGround(p, -0.06f);
+                HikePut(plants.At(g), pal, HikeMesh("Gen_Plants", bushNames[r.Next(3)]), g, Quaternion.Euler(0f, R(0f, 360f), 0f), R(0.65f, 1.25f));
                 placed++;
             }
 
-            string[] rockHex = { "#A29D95", "#8E8A84", "#B3AEA4" };
-            for (int i = 0; i < 26; i++)
+            // mushroom clusters at log ends, stumps and a few tree roots
+            var mushSpots = new List<Vector2>();
+            for (int i = 0; i < HikeFallenLogs.Length; i++)
             {
-                Vector2 p = RandomRing(6f, 38f);
-                if (!FreeSpot(p, 1.8f) && p.magnitude > 8f) continue;
-                if (!GroundCoverSpot(p, 0f)) continue;
-                float s = Rf(0.3f, 1.2f);
-                int tone = rng.Next(3);
-                Rock(env, "Rock", OnGround(p, s * 0.2f), new Vector3(s, s * 0.7f, s), 1 + i % 4, LE("Rock" + tone, rockHex[tone], 0.1f), rng.NextDouble() < 0.35, Rf(0, 360));
+                float yaw = HikeFallenLogYaw[i] * Mathf.Deg2Rad;
+                mushSpots.Add(HikeFallenLogs[i] + new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)) * 1.2f + new Vector2(0.25f, 0.2f));
             }
-            Rock(env, "Boulder", new Vector3(-4.8f, 0.4f, 3.9f), new Vector3(1.1f, 0.8f, 1.0f), 1, LE("Rock1", rockHex[1], 0.1f), true, 0f);
-            Rock(env, "Boulder", new Vector3(-4.1f, 0.28f, 4.7f), new Vector3(0.75f, 0.55f, 0.8f), 2, LE("Rock0", rockHex[0], 0.1f), false, 40f);
-            Rock(env, "Boulder", new Vector3(-3.7f, 0.18f, 3.5f), new Vector3(0.45f, 0.35f, 0.5f), 3, LE("Rock2", rockHex[2], 0.1f), true, 80f);
-
-            var stemMat = LE("MushStem", "#F1E6CF");
-            var capMat = LE("MushCap", "#C8553D");
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < hikeTreeSpots.Count && mushSpots.Count < 14; i += 7)
+                if (hikeTreeSpots[i].magnitude < 24f) mushSpots.Add(hikeTreeSpots[i] + new Vector2(R(-0.6f, 0.6f), R(-0.6f, 0.6f)));
+            foreach (var p in mushSpots)
             {
-                Vector2 p = RandomRing(7f, 30f);
-                if (!FreeSpot(p, 1.5f)) continue;
-                Vector3 g = OnGround(p);
-                Prim(PrimitiveType.Cylinder, "MushroomStem", env, g + new Vector3(0, 0.07f, 0), new Vector3(0.05f, 0.07f, 0.05f), stemMat, false);
-                MeshObj("MushroomCap", Ico(1), env, g + new Vector3(0, 0.16f, 0), new Vector3(0.14f, 0.08f, 0.14f), capMat, Quaternion.identity);
+                if (p.magnitude < 6f || DistToTrail(p) < 1.1f) continue;
+                Vector3 g = OnGround(p, -0.01f);
+                HikePut(plants.At(g), pal, HikeMesh("Gen_Plants", r.NextDouble() < 0.5 ? "Gen_MushroomsRed" : "Gen_MushroomsBrown"), g, Quaternion.Euler(0f, R(0f, 360f), 0f), R(0.9f, 1.5f));
             }
-
-            BuildGroundCover(env);
-            BuildForestBelt(env);
-        }
-
-        static void Rock(Transform parent, string name, Vector3 pos, Vector3 scale, int variant, Material mat, bool moss, float yaw)
-        {
-            var go = MeshObj(name, Ico(variant), parent, pos, scale, mat, Quaternion.Euler(0, yaw, 0));
-            if (moss)
-                MeshObj("Moss", Ico(1 + (variant + 1) % 3), go.transform, new Vector3(0.05f, 0.42f, -0.03f), new Vector3(0.82f, 0.45f, 0.82f), LE("RockMoss", "#7C9A5E", 0.05f), Quaternion.Euler(0, yaw * 0.5f, 0), false);
-        }
-
-        static void Pine(Transform parent, Vector3 pos, float s, int shade)
-        {
-            var t = new GameObject("Pine").transform;
-            t.SetParent(parent, false); t.position = pos;
-            Prim(PrimitiveType.Cylinder, "Trunk", t, new Vector3(0, 0.6f * s, 0), new Vector3(0.2f * s, 0.6f * s, 0.2f * s), LE("Trunk", "#7A5638"), false);
-            Mesh cone = Cone("PineCone", 7, 1f, 1.6f, 0.05f);
-            Material low = LE(shade == 0 ? "Pine1" : "Pine2", shade == 0 ? "#3D7A4F" : "#4A8A57", 0.05f);
-            Material high = LE(shade == 0 ? "Pine1Top" : "Pine2Top", shade == 0 ? "#4F8C58" : "#5E9C5F", 0.05f);
-            Quaternion yaw = Quaternion.Euler(0, Rf(0, 360), 0);
-            MeshObj("Tier1", cone, t, new Vector3(0, 0.9f * s, 0), Vector3.one * 1.15f * s, low, yaw);
-            MeshObj("Tier2", cone, t, new Vector3(0, 1.7f * s, 0), Vector3.one * 0.85f * s, low, yaw * Quaternion.Euler(0, 25, 0));
-            MeshObj("Tier3", cone, t, new Vector3(0, 2.4f * s, 0), Vector3.one * 0.6f * s, high, yaw * Quaternion.Euler(0, 50, 0));
-        }
-
-        static void RoundTree(Transform parent, Vector3 pos, float s, string canopyHex)
-        {
-            var t = new GameObject("RoundTree").transform;
-            t.SetParent(parent, false); t.position = pos;
-            Prim(PrimitiveType.Cylinder, "Trunk", t, new Vector3(0, 0.9f * s, 0), new Vector3(0.25f * s, 0.9f * s, 0.25f * s), LE("Trunk", "#7A5638"), false);
-            var mat = LE("Canopy" + canopyHex, canopyHex, 0.06f);
-            MeshObj("Canopy", Ico(1 + rng.Next(3)), t, new Vector3(0, 2.3f * s, 0), new Vector3(1.5f * s, 1.25f * s, 1.5f * s), mat, Quaternion.Euler(0, Rf(0, 360), 0));
-            MeshObj("CanopyTop", Ico(1 + rng.Next(3)), t, new Vector3(0.25f * s, 2.95f * s, -0.15f * s), new Vector3(0.95f * s, 0.8f * s, 0.95f * s), mat, Quaternion.Euler(0, Rf(0, 360), 0), false);
+            ferns.Bake(env, "Ferns", "HikeFerns", false);
+            plants.Bake(env, "Plants", "HikePlants", false);
         }
 
         static void BuildCamp(Transform env)
         {
-            Tent(env, "Tent", Tent1Pos, 200f, 1.25f, LE("TentOrange", "#C9774F"), LE("TentOrangeDoor", "#7E4330"));
-            Tent(env, "Tent2", Tent2Pos, 145f, 1.1f, LE("TentTeal", "#4C9A92"), LE("TentTealDoor", "#2C5E59"));
-
+            var pal = HikePaletteMat();
+            var A = HikePropsA();
+            var B = HikePropsB();
+            var camp = new PropBatch();
             Vector3 fire = OnGround(FirePos);
-            var stone = LE("Rock1", "#8E8A84", 0.1f);
-            for (int i = 0; i < 9; i++)
-            {
-                float a = i * Mathf.PI * 2f / 9f;
-                MeshObj("FireStone", Ico(1 + i % 3), env, fire + new Vector3(Mathf.Cos(a) * 0.55f, 0.08f, Mathf.Sin(a) * 0.55f), new Vector3(0.17f, 0.12f, 0.17f), stone, Quaternion.Euler(0, i * 40, 0));
-            }
-            var logMat = LE("Log", "#6E4A2E");
-            var log1 = Prim(PrimitiveType.Cylinder, "FireLog", env, fire + new Vector3(0, 0.1f, 0), new Vector3(0.1f, 0.36f, 0.1f), logMat, false);
-            log1.transform.rotation = Quaternion.Euler(0, 30, 90);
-            var log2 = Prim(PrimitiveType.Cylinder, "FireLog", env, fire + new Vector3(0, 0.17f, 0), new Vector3(0.1f, 0.36f, 0.1f), logMat, false);
-            log2.transform.rotation = Quaternion.Euler(0, -40, 90);
-            Mesh flame = Cone("FlameCone", 5, 1f, 1.6f, 0.1f);
-            MeshObj("Flame", flame, env, fire + new Vector3(0, 0.18f, 0), new Vector3(0.2f, 0.28f, 0.2f), U("FlameOrange", "#FF7A2A"), Quaternion.identity, false);
-            MeshObj("Flame", flame, env, fire + new Vector3(0.04f, 0.18f, 0.03f), new Vector3(0.12f, 0.2f, 0.12f), U("FlameYellow", "#FFD45C"), Quaternion.identity, false);
-            var lightGo = new GameObject("FireLight");
-            lightGo.transform.SetParent(env, false); lightGo.transform.position = fire + new Vector3(0, 0.6f, 0);
-            var pl = lightGo.AddComponent<Light>();
-            pl.type = LightType.Point; pl.color = H("#FFA54F"); pl.intensity = 1.6f; pl.range = 3.2f;
-            pl.shadows = LightShadows.None;
-            pl.renderMode = LightRenderMode.ForceVertex;
 
-            var stump = LE("Stump", "#9A6B45");
-            var stumpTop = LE("StumpTop", "#D8B98A");
+            Vector3 t1 = OnGround(Tent1Pos), t2 = OnGround(Tent2Pos);
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_TentOrange"), t1, HikeFace(t1, new Vector3(1.2f, 0f, 3.6f)), 1.15f);
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_TentTeal"), t2, HikeFace(t2, fire), 1.05f);
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_Campfire"), fire, Quaternion.Euler(0f, 15f, 0f), 1f);
+
+            // seating: two scanned stumps + two folding chairs around the fire
+            for (int i = 0; i < HikeSeatStumps.Length; i++)
+            {
+                HikePut(camp, pal, HikeMesh("Gen_Plants", i == 0 ? "Gen_Stump0" : "Gen_Stump2"), OnGround(HikeSeatStumps[i], -0.02f), Quaternion.Euler(0f, 40f + i * 110f, 0f), i == 0 ? 1f : 1.1f);
+            }
+            Vector3 c1 = OnGround(FirePos + new Vector2(1.25f, 0.55f)), c2 = OnGround(FirePos + new Vector2(-0.35f, 1.35f));
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_ChairBlue"), c1, HikeFace(c1, fire) * Quaternion.Euler(0f, 12f, 0f), 1f);
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_ChairRed"), c2, HikeFace(c2, fire) * Quaternion.Euler(0f, -8f, 0f), 1f);
+
+            // cooler with the lantern on top, cooking pot by the fire ring
+            Vector3 cooler = OnGround(HikeCoolerPos);
+            Quaternion coolerRot = Quaternion.Euler(0f, 18f, 0f);
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_Cooler"), cooler, coolerRot, 1f);
+            Vector3 lantern = cooler + coolerRot * new Vector3(0.14f, 0.38f, 0.02f);
+            HikePut(camp, B, HikeMesh("PH_Lantern", "PH_Lantern"), lantern, Quaternion.Euler(0f, 30f, 0f), 1.1f);
+            HikePut(camp, B, HikeMesh("PH_CampPot", "PH_CampPot"), OnGround(FirePos + new Vector2(0.78f, -0.55f)), Quaternion.Euler(0f, 60f, 0f), 1.15f);
+
+            // wood corner: chopping stump with the axe, split firewood
+            Vector3 chop = OnGround(HikeChopStumpPos, -0.03f);
+            HikePut(camp, pal, HikeMesh("Gen_Plants", "Gen_Stump1"), chop, Quaternion.Euler(0f, 200f, 0f), 1.15f);
+            HikePut(camp, B, HikeMesh("PH_Axe", "PH_Axe"), chop + new Vector3(0.36f, -0.02f, 0.05f), Quaternion.Euler(0f, 0f, 24f) * Quaternion.Euler(0f, 80f, 0f), 1.05f);
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_Firewood"), OnGround(HikeChopStumpPos + new Vector2(0.85f, 0.75f)), Quaternion.Euler(0f, 25f, 0f), 1.1f);
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_Firewood"), OnGround(FirePos + new Vector2(-1.15f, 0.55f)), Quaternion.Euler(0f, -50f, 0f), 0.8f);
+
+            // packs: one by the orange tent, the injured friend's pack dropped near the log (outside the 1.2 m work zone)
+            Vector3 pk1 = OnGround(Tent1Pos + new Vector2(-1.35f, -1.2f));
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_BackpackOrange"), pk1, HikeFace(pk1, Vector3.zero) * Quaternion.Euler(10f, 0f, 0f), 1f);
+            Vector3 pk2 = OnGround(new Vector2(2.05f, 2.55f));
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_BackpackGreen"), pk2, HikeFace(pk2, Vector3.zero) * Quaternion.Euler(14f, 25f, 6f), 1f);
+
+            // boulders at the camp edge
+            for (int i = 0; i < HikeCampBoulders.Length; i++)
+                HikePut(camp, A, HikeMesh("PH_Boulder", "PH_Boulder"), OnGround(HikeCampBoulders[i], -0.1f), Quaternion.Euler(0f, 40f + i * 95f, 0f), new[] { 0.95f, 0.6f, 0.42f }[i]);
+
+            // trail signpost (boards face the player)
+            Vector3 sign = OnGround(SignPos);
+            Quaternion signRot = HikeFace(sign, Vector3.zero);
+            HikePut(camp, pal, HikeMesh("Gen_Camp", "Gen_Signpost"), sign, signRot, 1f);
+            BakeProps(camp, env, "Camp", "HikeCamp", true);
+            HikeBuildSignLabels(sign, signRot);
+
+            // fire: glowing embers, three flickering flames (direct "Flame" children -> FireFlicker), warm point light
+            var emberMesh = HikeMesh("Gen_Fire", "Gen_Embers");
+            if (emberMesh != null) MeshObj("Embers", emberMesh, env, fire + new Vector3(0f, 0.01f, 0f), Vector3.one, HikeUnlit("M_HikeEmber", "#FF6A2C"), Quaternion.identity, false);
+            var flameMat = HikeUnlit("M_HikeFlame", "#FFFFFF", HikeTexture("T_FlameGradient.png", 128));
+            Vector3[] flameOffsets = { new Vector3(0f, 0.04f, 0f), new Vector3(0.09f, 0.04f, 0.05f), new Vector3(-0.07f, 0.04f, -0.06f) };
             for (int i = 0; i < 3; i++)
             {
-                Vector3 p = fire + new Vector3(-1.2f + i * 1.3f, 0, -1.3f - (i % 2) * 0.4f);
-                Prim(PrimitiveType.Cylinder, "Stump", env, p + new Vector3(0, 0.2f, 0), new Vector3(0.5f, 0.2f, 0.5f), stump, false);
-                Prim(PrimitiveType.Cylinder, "StumpTop", env, p + new Vector3(0, 0.401f, 0), new Vector3(0.44f, 0.002f, 0.44f), stumpTop, false);
+                var fm = HikeMesh("Gen_Fire", "Gen_Flame" + i);
+                if (fm != null) MeshObj("Flame", fm, env, fire + flameOffsets[i], Vector3.one, flameMat, Quaternion.Euler(0f, i * 120f, 0f), false);
             }
+            var glass = HikeMesh("PH_Lantern", "PH_LanternGlass");
+            if (glass != null) MeshObj("LanternGlass", glass, env, lantern, Vector3.one * 1.1f, HikeUnlit("M_HikeLanternGlow", "#FFD27A"), Quaternion.Euler(0f, 30f, 0f), false);
 
-            var wood = LE("EnvWood", "#8F6442");
-            Prim(PrimitiveType.Cylinder, "SignPost", env, new Vector3(SignPos.x, 0.85f, SignPos.y), new Vector3(0.09f, 0.85f, 0.09f), wood, false);
-            Prim(PrimitiveType.Cylinder, "SignCap", env, new Vector3(SignPos.x, 1.72f, SignPos.y), new Vector3(0.11f, 0.02f, 0.11f), LE("EnvWoodDark", "#6B4A31"), false);
-            var b1 = Prim(PrimitiveType.Cube, "SignBoard", env, new Vector3(SignPos.x, 1.5f, SignPos.y), new Vector3(0.75f, 0.2f, 0.04f), LE("SignRed", "#C25B45"), false);
-            b1.transform.rotation = Quaternion.Euler(0, 20, 0);
-            var b2 = Prim(PrimitiveType.Cube, "SignBoard", env, new Vector3(SignPos.x, 1.2f, SignPos.y), new Vector3(0.65f, 0.2f, 0.04f), LE("SignBlue", "#4A7FB0"), false);
-            b2.transform.rotation = Quaternion.Euler(0, -15, 0);
+            var lightGo = new GameObject("FireLight");
+            lightGo.transform.SetParent(env, false);
+            lightGo.transform.position = fire + new Vector3(0, 0.6f, 0);
+            var pl = lightGo.AddComponent<Light>();
+            pl.type = LightType.Point; pl.color = H("#FFA04A"); pl.intensity = 1.9f; pl.range = 4.2f;
+            pl.shadows = LightShadows.None;
+            pl.renderMode = LightRenderMode.ForceVertex;
+        }
+
+        /// <summary>Trail names on the signpost boards. Kept OUTSIDE the environment root so the text renderers are
+        /// not static-batched. Board offsets mirror gen_stylised.py signpost() (measured: Blender (x,y,z) -> Unity mesh (x,z,y); fronts face -Z).</summary>
+        static void HikeBuildSignLabels(Vector3 signPos, Quaternion signRot)
+        {
+            if (TMPro.TMP_Settings.defaultFontAsset == null) return;
+            var root = new GameObject("TrailSignLabels").transform;
+            root.position = signPos;
+            root.rotation = signRot;
+            HikeSignLabel(root, 12f, 0.78f, false, 1.72f, "SUMMIT  2.4 km");
+            HikeSignLabel(root, -14f, 0.66f, true, 1.44f, "LAKE  0.8 km");
+        }
+
+        static void HikeSignLabel(Transform sign, float yawDeg, float length, bool flip, float height, string text)
+        {
+            float th = yawDeg * Mathf.Deg2Rad;
+            Vector2 o = new Vector2(length * 0.38f * (flip ? -1f : 1f), -0.075f);
+            Vector2 off = new Vector2(o.x * Mathf.Cos(th) - o.y * Mathf.Sin(th), o.x * Mathf.Sin(th) + o.y * Mathf.Cos(th));
+            var frame = new GameObject("Board").transform;
+            frame.SetParent(sign, false);
+            frame.localPosition = new Vector3(off.x, height, off.y);
+            frame.localRotation = Quaternion.Euler(0f, -yawDeg, 0f);
+            var go = new GameObject("Label");
+            go.transform.SetParent(frame, false);
+            go.transform.localPosition = new Vector3((flip ? 1f : -1f) * 0.045f, 0f, -0.0215f);
+            go.transform.localRotation = Quaternion.identity;
+            var tmp = go.AddComponent<TMPro.TextMeshPro>();
+            tmp.text = text;
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.fontStyle = TMPro.FontStyles.Bold;
+            tmp.color = H("#FFF1CF");
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 0.05f;
+            tmp.fontSizeMax = 1.2f;
+            tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            tmp.rectTransform.sizeDelta = new Vector2(length - 0.26f, 0.1f);
+            var mr = go.GetComponent<MeshRenderer>();
+            if (mr != null) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         // ------------------------------------------------------------------ XR rig
 
+        const string StarterRigPrefabName = "XR Origin (XR Rig)";
+        const string TunnelingVignettePrefabName = "TunnelingVignette";
+        const float StandingEyeHeight = 1.6f;
+        const float ComfortSnapTurnDegrees = 45f;
+        const float ComfortMoveSpeed = 1.5f;
+
         static XROrigin EnsureRig()
         {
             var rig = Object.FindAnyObjectByType<XROrigin>();
+
+            // Preferred: the XRI Starter Assets rig (left/right controllers with Near-Far + Poke interactors,
+            // teleport / snap turn / continuous move locomotion, Input Action Manager with XRI Default Input
+            // Actions). Imported by SplintIt > Setup > Configure XR Project.
+            if (rig == null)
+            {
+                var prefab = FindStarterRigPrefab();
+                if (prefab != null)
+                {
+                    var go = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
+                    if (go != null)
+                    {
+                        go.name = StarterRigPrefabName;
+                        rig = go.GetComponent<XROrigin>();
+                        if (rig != null) ApplyComfortDefaults(rig);
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("[SplintIt] XRI Starter Assets rig ('" + StarterRigPrefabName + "') not found under Assets/Samples. " +
+                                     "Run SplintIt > Setup > Configure XR Project first, then rebuild the scene. Falling back to a bare " +
+                                     "XR Origin WITHOUT controllers/interactors (nothing can be grabbed).");
+                }
+            }
+
+            // Fallback: bare XR Origin from the XRI GameObject menu (camera only).
             if (rig == null) { EditorApplication.ExecuteMenuItem("GameObject/XR/XR Origin (VR)"); rig = Object.FindAnyObjectByType<XROrigin>(); }
             if (rig == null) { EditorApplication.ExecuteMenuItem("GameObject/XR/XR Origin (Action-based)"); rig = Object.FindAnyObjectByType<XROrigin>(); }
 
@@ -471,10 +689,19 @@ namespace SplintIt.EditorTools
                 // below floor level -> "camera under the map".
                 rig.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor;
 
-                // Safety net for the editor / XR Device Simulator (no real floor): if the camera sits on the
-                // floor, raise the floor-offset object so the eyes start at a sensible standing height.
-                if (Mathf.Approximately(rig.CameraYOffset, 0f))
-                    rig.CameraYOffset = 1.6f;
+                // Safety net for the editor / XR Interaction Simulator (no real floor): raise the floor-offset
+                // object so the eyes start at a sensible standing height. In Floor mode on a real headset XROrigin
+                // resets the offset to 0 and the runtime supplies the real height. (CameraYOffset alone does not
+                // move the offset object in edit mode, so the transform is set too.)
+                if (rig.CameraYOffset < StandingEyeHeight - 0.01f)
+                    rig.CameraYOffset = StandingEyeHeight;
+                if (rig.CameraFloorOffsetObject != null)
+                {
+                    var offset = rig.CameraFloorOffsetObject.transform;
+                    var lp = offset.localPosition;
+                    offset.localPosition = new Vector3(lp.x, rig.CameraYOffset, lp.z);
+                }
+                EditorUtility.SetDirty(rig);
             }
             else
             {
@@ -495,6 +722,92 @@ namespace SplintIt.EditorTools
                 es.AddComponent<XRUIInputModule>();
             }
             return rig;
+        }
+
+        /// <summary>Starter Assets "XR Origin (XR Rig)" prefab under Assets/Samples/XR Interaction Toolkit/&lt;ver&gt;/Starter Assets
+        /// (highest imported version wins), or null if the sample is not imported.</summary>
+        static GameObject FindStarterRigPrefab()
+        {
+            string path = FindXriSamplePrefabPath(StarterRigPrefabName);
+            return path != null ? AssetDatabase.LoadAssetAtPath<GameObject>(path) : null;
+        }
+
+        static string FindXriSamplePrefabPath(string prefabName)
+        {
+            const string samplesRoot = "Assets/Samples";
+            if (!AssetDatabase.IsValidFolder(samplesRoot)) return null;
+            string best = null;
+            System.Version bestVersion = null;
+            // Search all prefabs and filter by exact file name: names such as "XR Origin (XR Rig)" contain
+            // characters the FindAssets name filter does not match reliably.
+            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { samplesRoot }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!string.Equals(Path.GetFileNameWithoutExtension(path), prefabName, System.StringComparison.OrdinalIgnoreCase)) continue;
+                if (!path.Contains("/XR Interaction Toolkit/") || !path.Contains("/Starter Assets/")) continue;
+                var v = XriSampleVersion(path);
+                if (best == null || v > bestVersion) { best = path; bestVersion = v; }
+            }
+            return best;
+        }
+
+        static System.Version XriSampleVersion(string path)
+        {
+            const string marker = "/XR Interaction Toolkit/";
+            int i = path.IndexOf(marker, System.StringComparison.Ordinal);
+            if (i < 0) return new System.Version(0, 0);
+            string rest = path.Substring(i + marker.Length);
+            int slash = rest.IndexOf('/');
+            string ver = slash >= 0 ? rest.Substring(0, slash) : rest;
+            int dash = ver.IndexOf('-');
+            if (dash >= 0) ver = ver.Substring(0, dash);
+            System.Version v;
+            return System.Version.TryParse(ver, out v) ? v : new System.Version(0, 0);
+        }
+
+        /// <summary>Comfort defaults for the Starter Assets rig: 45 degree snap turn, slower continuous move,
+        /// and a tunneling vignette on continuous move/turn.</summary>
+        static void ApplyComfortDefaults(XROrigin rig)
+        {
+            foreach (var snap in rig.GetComponentsInChildren<SnapTurnProvider>(true))
+            {
+                snap.turnAmount = ComfortSnapTurnDegrees;
+                EditorUtility.SetDirty(snap);
+            }
+            foreach (var move in rig.GetComponentsInChildren<ContinuousMoveProvider>(true))
+            {
+                move.moveSpeed = ComfortMoveSpeed;
+                EditorUtility.SetDirty(move);
+            }
+            AddTunnelingVignette(rig);
+        }
+
+        static void AddTunnelingVignette(XROrigin rig)
+        {
+            var vignette = rig.GetComponentInChildren<TunnelingVignetteController>(true);
+            if (vignette == null)
+            {
+                var cam = rig.Camera;
+                string path = FindXriSamplePrefabPath(TunnelingVignettePrefabName);
+                var prefab = path != null ? AssetDatabase.LoadAssetAtPath<GameObject>(path) : null;
+                if (cam == null || prefab == null) return;   // optional: the Starter Assets rig works without it
+                var go = PrefabUtility.InstantiatePrefab(prefab, cam.transform) as GameObject;
+                if (go == null) return;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                vignette = go.GetComponent<TunnelingVignetteController>();
+                if (vignette == null) return;
+            }
+
+            // Vignette only for smooth (continuous) motion; snap turn and teleport are instantaneous.
+            var providers = new List<LocomotionVignetteProvider>();
+            foreach (var p in rig.GetComponentsInChildren<LocomotionProvider>(true))
+            {
+                if (p is ContinuousMoveProvider || p is ContinuousTurnProvider)
+                    providers.Add(new LocomotionVignetteProvider { locomotionProvider = p, enabled = true });
+            }
+            vignette.locomotionVignetteProviders = providers;
+            EditorUtility.SetDirty(vignette);
         }
     }
 }

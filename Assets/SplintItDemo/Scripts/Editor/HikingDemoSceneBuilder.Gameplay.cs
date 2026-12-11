@@ -164,6 +164,21 @@ namespace SplintIt.EditorTools
             LimbCapsule(lUpper, 1); LimbCapsule(lf, 1);
             LimbCapsule(rUpper, 1); LimbCapsule(fa, 1); LimbSphere(rHand);
 
+            // moving frame on the injured forearm (capsule ends: local y -1 = elbow, +1 = wrist): zones, placed
+            // items and the bending wraps follow it when the arm moves (collapse on Retry)
+            var elbowPoint = new GameObject("ElbowPoint").transform;
+            elbowPoint.SetParent(fa.transform, false);
+            elbowPoint.localPosition = new Vector3(0f, -1f, 0f);
+            var wristPoint = new GameObject("WristPoint").transform;
+            wristPoint.SetParent(fa.transform, false);
+            wristPoint.localPosition = new Vector3(0f, 1f, 0f);
+            var frame = root.gameObject.AddComponent<ForearmFrame>();
+            frame.elbow = elbowPoint;
+            frame.wrist = wristPoint;
+            frame.radiusSource = fa.GetComponent<Collider>();
+            var aligner = root.gameObject.AddComponent<ArmZoneAligner>();
+            aligner.frame = frame;
+
             // torso is the ragdoll root; everything else hangs off it
             var torsoPart = Limb(rag, torso, null, 8f, false, Vector3.zero, Vector3.zero, 0f);
             var torsoBody = torsoPart.body;
@@ -210,7 +225,7 @@ namespace SplintIt.EditorTools
             reaction.bandHurtMaterial = U("InjuryBand", "#FF8A00");
             reaction.bandReliefMaterial = U("InjuryOk", "#2ED47A");
 
-            return new NpcRefs { root = root, reaction = reaction, ragdoll = rag };
+            return new NpcRefs { root = root, reaction = reaction, ragdoll = rag, aligner = aligner };
         }
 
         // ------------------------------------------------------------------ placement zones
@@ -235,6 +250,15 @@ namespace SplintIt.EditorTools
         static ZoneRefs BuildZones(Transform props, Transform npcRoot)
         {
             var z = new ZoneRefs();
+
+            // bake the skinned forearm's radius profile now (editor: mesh data available), so the padding and
+            // straps hug the real arm at runtime without reading mesh data in the player
+            var forearm = npcRoot != null ? npcRoot.GetComponent<ForearmFrame>() : null;
+            if (forearm != null)
+            {
+                bool baked = forearm.BakeSkinProfile();
+                Debug.Log("[SplintIt] Forearm skin profile " + (baked ? "baked from the skinned mesh." : "not available (primitive arm): wraps use the collider radius."));
+            }
 
             Vector2 half = PrepSize / 2f - new Vector2(0.03f, 0.03f);
             var prepGhost = GhostRoot(GhostFrameMesh(half));

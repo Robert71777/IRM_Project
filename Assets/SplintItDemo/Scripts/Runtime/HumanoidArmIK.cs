@@ -10,12 +10,42 @@ namespace SplintIt
         [Range(0, 1)] public float weight;
         [Range(0, 1)] public float lookWeight = 0.5f;
 
+        [Header("Life")]
+        [Tooltip("Look-at weight while the friend is talking (they hold your gaze).")]
+        [Range(0, 1)] public float speakingLookWeight = 0.85f;
+        [Tooltip("Small random eye/head re-targets around the player's face (metres at the look target).")]
+        public Vector2 saccadeRange = new Vector2(0.05f, 0.03f);
+        public Vector2 saccadeInterval = new Vector2(0.45f, 1.6f);
+
         Animator animator;
         Transform cameraTransform;
+        float currentLookWeight;
+        Vector3 saccade, saccadeTarget;
+        float nextSaccade;
 
         void Awake()
         {
             animator = GetComponent<Animator>();
+            currentLookWeight = lookWeight;
+            // breathing/flinch layer for every NPC that uses this IK (scenario scenes get it from the builder,
+            // other scenes such as the tutorial get it here)
+            if (animator != null && animator.isHuman && GetComponent<NpcBreathing>() == null)
+                gameObject.AddComponent<NpcBreathing>();
+        }
+
+        void Update()
+        {
+            bool speaking = AudioDirector.Instance != null && AudioDirector.Instance.VoiceActive;
+            float targetWeight = speaking ? Mathf.Max(lookWeight, speakingLookWeight) : lookWeight;
+            currentLookWeight = Mathf.MoveTowards(currentLookWeight, targetWeight, Time.deltaTime * 1.5f);
+
+            if (Time.time >= nextSaccade)
+            {
+                nextSaccade = Time.time + Random.Range(saccadeInterval.x, saccadeInterval.y) * (speaking ? 1.4f : 1f);
+                saccadeTarget = new Vector3(Random.Range(-saccadeRange.x, saccadeRange.x), Random.Range(-saccadeRange.y, saccadeRange.y), 0f);
+            }
+            // saccades are quick jumps, not drifts
+            saccade = Vector3.Lerp(saccade, saccadeTarget, 1f - Mathf.Exp(-Time.deltaTime * 25f));
         }
 
         void OnAnimatorIK(int layerIndex)
@@ -47,10 +77,10 @@ namespace SplintIt
             }
 
             Transform look = lookTarget != null ? lookTarget : MainCamera();
-            if (look != null && lookWeight > 0f)
+            if (look != null && currentLookWeight > 0f)
             {
-                animator.SetLookAtWeight(lookWeight, 0.1f, 0.8f, 1f, 0.6f);
-                animator.SetLookAtPosition(look.position);
+                animator.SetLookAtWeight(currentLookWeight, 0.1f, 0.8f, 1f, 0.6f);
+                animator.SetLookAtPosition(look.position + look.rotation * saccade);
             }
             else
             {

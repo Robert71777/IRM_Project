@@ -383,6 +383,91 @@ namespace SplintIt.Tests
             Assert.AreEqual(ItemState.Available, rig.belt.State);
         }
 
+        // ---- FindZoneUnder preference: accepting zones win over the nearest one ----
+
+        void Drop(SplintItem item, Vector3 position)
+        {
+            item.transform.SetPositionAndRotation(position, Quaternion.identity);
+            item.Released?.Invoke(item);
+        }
+
+        [Test]
+        public void StrapDroppedInsideSupportZone_LandsOnStrapZone_NoMistake()
+        {
+            c.BeginRound(GameMode.Evaluation);
+            rig.Release(rig.branch, rig.support);
+            rig.Release(rig.jacket, rig.padding);
+            Vector3 s = rig.support.transform.position;
+            rig.strapUpper.transform.position = s + new Vector3(0f, 0f, 0.10f);
+
+            Drop(rig.belt, s + new Vector3(0f, 0f, 0.03f));   // nearer the support zone, but inside the strap zone too
+            Assert.AreEqual(0, c.Mistakes);
+            Assert.AreSame(rig.belt, rig.strapUpper.Occupant);
+            Assert.AreSame(rig.branch, rig.support.Occupant);
+            Assert.AreEqual(ItemState.PartiallyWrapped, rig.belt.State);
+        }
+
+        [Test]
+        public void DistractorInOverlap_NearestZoneWins_IsMistake()
+        {
+            c.BeginRound(GameMode.Evaluation);
+            Vector3 s = rig.support.transform.position;
+            rig.strapUpper.transform.position = s + new Vector3(0f, 0f, 0.10f);
+            Drop(rig.phone, s + new Vector3(0f, 0f, 0.03f));
+            Assert.AreEqual(1, c.Mistakes);
+            Assert.IsNull(rig.support.Occupant);
+            Assert.IsNull(rig.strapUpper.Occupant);
+        }
+
+        [Test]
+        public void StrapOutsideAnyStrapZone_InsideSupportZone_IsWrongSpotMistake()
+        {
+            c.BeginRound(GameMode.Evaluation);
+            rig.Release(rig.branch, rig.support);
+            rig.Release(rig.jacket, rig.padding);
+            Drop(rig.belt, rig.support.transform.position + new Vector3(0f, 0f, 0.05f));
+            Assert.AreEqual(1, c.Mistakes);
+            Assert.AreSame(rig.branch, rig.support.Occupant);
+            Assert.IsNull(rig.strapUpper.Occupant);
+        }
+
+        [Test]
+        public void StrapPrefersTheFreeStrapZone()
+        {
+            c.BeginRound(GameMode.Evaluation);
+            rig.Release(rig.branch, rig.support);
+            rig.Release(rig.jacket, rig.padding);
+            Vector3 u = rig.strapUpper.transform.position;
+            rig.strapLower.transform.position = u + new Vector3(0f, 0f, 0.18f);
+            rig.Release(rig.scarf, rig.strapUpper);
+            Drop(rig.belt, u + new Vector3(0f, 0f, 0.07f));     // closer to the occupied upper zone
+            Assert.AreEqual(0, c.Mistakes);
+            Assert.AreSame(rig.scarf, rig.strapUpper.Occupant);
+            Assert.AreSame(rig.belt, rig.strapLower.Occupant);
+        }
+
+        [Test]
+        public void ReleasedInMidAir_BecomesDynamic()
+        {
+            c.BeginRound(GameMode.Evaluation);
+            rig.Release(rig.branch, rig.prep);
+            Assert.IsTrue(rig.branch.GetComponent<Rigidbody>().isKinematic);
+            Drop(rig.branch, new Vector3(-20f, 1f, 0f));        // nowhere near a zone, above the floor
+            Assert.IsFalse(rig.branch.GetComponent<Rigidbody>().isKinematic);
+            Assert.AreEqual(0, c.Mistakes);
+        }
+
+        [UnityTest]
+        public IEnumerator ItemOnTheFloor_IsSentHome()
+        {
+            c.BeginRound(GameMode.Evaluation);
+            Vector3 home = rig.phone.transform.position;
+            rig.phone.transform.position = new Vector3(3f, 0.05f, 3f);
+            yield return new WaitForSeconds(c.straySeconds + 0.3f);
+            Assert.Less(Vector3.Distance(home, rig.phone.transform.position), 0.01f);
+            Assert.AreEqual(0, c.Mistakes);
+        }
+
         [Test]
         public void EndRound_StopsTimer_AndDeactivates()
         {

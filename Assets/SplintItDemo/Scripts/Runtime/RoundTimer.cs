@@ -5,7 +5,9 @@ using UnityEngine;
 namespace SplintIt
 {
     /// <summary>Countdown (Evaluation) or free stopwatch (Guided). Text always carries a symbol,
-    /// never colour alone: normal / (!) low / || paused / (X) expired.</summary>
+    /// never colour alone: normal / (!) low / || paused / (X) expired.
+    /// Outputs are only rewritten when the displayed second or state changes, and every label string is cached,
+    /// so a running round allocates nothing and does not dirty the canvas every frame.</summary>
     public class RoundTimer : MonoBehaviour
     {
         public float durationSeconds = 150f;
@@ -20,6 +22,16 @@ namespace SplintIt
 
         bool paused;
         int lastWholeSecond = -1;
+        int shownKey = int.MinValue;
+
+        // label caches, filled lazily (one string per distinct second ever shown)
+        const int CacheSeconds = 60 * 60;
+        enum Label { Time, Low, PausedTimed, Untimed, Count }
+        static readonly string[][] labels = new string[(int)Label.Count][];
+        static readonly string[] Prefixes = { "TIME  ", "(!) LOW TIME  ", "|| PAUSED  ", "NO TIME LIMIT  " };
+        const string IdleText = "TIME --:--";
+        const string PausedUntimedText = "|| PAUSED";
+        const string ExpiredText = "(X) TIME UP  00:00";
 
         public void StartCountdown() { Begin(true); }
         public void StartUntimed() { Begin(false); }
@@ -67,30 +79,74 @@ namespace SplintIt
                 {
                     State = TimerState.Low;
                     int s = Mathf.CeilToInt(Remaining);
-                    if (s != lastWholeSecond) { lastWholeSecond = s; Feedback.Play(Sfx.Tick); }
+                    if (s != lastWholeSecond)
+                    {
+                        lastWholeSecond = s;
+                        Feedback.Play(Sfx.Tick);
+                        // felt on the wrist that wears the timer; stronger in the last 10 s
+                        Feedback.Pattern(HapticPattern.LowTime, HapticHand.Left, s <= 10 ? 1.4f : 1f);
+                    }
                 }
             }
             Refresh();
         }
 
-        static string Mmss(int total) { return (total / 60).ToString("00") + ":" + (total % 60).ToString("00"); }
-        string Remain() { return Mmss(Mathf.CeilToInt(Remaining)); }
+        /// <summary>Formats seconds as mm:ss without allocating after the first time a value is seen.</summary>
+        public static string Mmss(int total)
+        {
+            total = Mathf.Max(0, total);
+            return Cached(Label.Count, total);
+        }
+
+        static readonly string[] mmssCache = new string[CacheSeconds];
+
+        static string Cached(Label label, int seconds)
+        {
+            if (seconds >= CacheSeconds) return label == Label.Count ? Format(seconds) : Prefixes[(int)label] + Format(seconds);
+            if (label == Label.Count)
+                return mmssCache[seconds] ?? (mmssCache[seconds] = Format(seconds));
+            var arr = labels[(int)label] ?? (labels[(int)label] = new string[CacheSeconds]);
+            return arr[seconds] ?? (arr[seconds] = Prefixes[(int)label] + Mmss(seconds));
+        }
+
+        static string Format(int total) { return (total / 60).ToString("00") + ":" + (total % 60).ToString("00"); }
+
+        int ShownSeconds()
+        {
+            if (!Timed) return Mathf.FloorToInt(Elapsed);
+            return Mathf.CeilToInt(Remaining);
+        }
+
+        int DisplayKey()
+        {
+            // state (3 bits) | paused | timed | seconds
+            int s = State == TimerState.Idle || State == TimerState.Expired ? 0 : Mathf.Min(ShownSeconds(), 1 << 22);
+            return ((int)State << 26) | ((paused ? 1 : 0) << 25) | ((Timed ? 1 : 0) << 24) | s;
+        }
 
         string Describe()
         {
-            if (State == TimerState.Idle) return "TIME --:--";
-            if (paused) return Timed ? "|| PAUSED  " + Remain() : "|| PAUSED";
-            if (State == TimerState.Expired) return "(X) TIME UP  00:00";
-            if (!Timed) return "NO TIME LIMIT  " + Mmss(Mathf.FloorToInt(Elapsed));
-            if (State == TimerState.Low) return "(!) LOW TIME  " + Remain();
-            return "TIME  " + Remain();
+            if (State == TimerState.Idle) return IdleText;
+            int secs = ShownSeconds();
+            if (paused) return Timed ? Cached(Label.PausedTimed, secs) : PausedUntimedText;
+            if (State == TimerState.Expired) return ExpiredText;
+            if (!Timed) return Cached(Label.Untimed, secs);
+            if (State == TimerState.Low) return Cached(Label.Low, secs);
+            return Cached(Label.Time, secs);
         }
 
         void Refresh()
         {
+            int key = DisplayKey();
+            if (key == shownKey) return;
+            shownKey = key;
             if (outputs == null) return;
             string text = Describe();
-            foreach (var o in outputs) if (o != null) o.text = text;
+            for (int i = 0; i < outputs.Length; i++)
+            {
+                var o = outputs[i];
+                if (o != null && !ReferenceEquals(o.text, text)) o.text = text;
+            }
         }
     }
 }

@@ -11,8 +11,26 @@ namespace SplintIt
         [Tooltip("Support zone only: max angle between the item's length and the arm.")]
         public float maxAngle = 35f;
         public GameObject ghost;     // outline shown by guidance
+        [Tooltip("The forearm this zone sits on (arm zones only). Empty = searched in the parents.")]
+        public ForearmFrame arm;
 
         public SplintItem Occupant { get; private set; }
+
+        bool armSearched;
+
+        /// <summary>The forearm frame this zone belongs to, or null (prep board, test rigs without an arm).</summary>
+        public ForearmFrame Arm
+        {
+            get
+            {
+                if (arm == null && !armSearched && kind != ZoneKind.Prep)
+                {
+                    armSearched = true;
+                    arm = GetComponentInParent<ForearmFrame>();
+                }
+                return arm;
+            }
+        }
 
         public bool Accepts(SplintItem item)
         {

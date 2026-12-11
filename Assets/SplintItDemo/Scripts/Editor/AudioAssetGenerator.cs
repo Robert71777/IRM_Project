@@ -9,6 +9,14 @@ using Debug = UnityEngine.Debug;
 
 namespace SplintIt.EditorTools
 {
+    /// <summary>
+    /// Generates every SFX / ambience loop procedurally and the friend's voice lines (AudioVoiceLines.All):
+    /// Piper neural TTS when installed (see VoiceTools / tools/voice/README.md), Windows SAPI otherwise, then the
+    /// VoicePostProcess performance pass (breaths, strain, mood pitch/tempo, room, -16 LUFS, 48 kHz) and
+    /// LipSyncGenerator mouth cues (Rhubarb, or a heuristic). Voices regenerate when missing, when forced
+    /// ("Regenerate Voice Lines"), or when Piper is available and the clips were made with another engine,
+    /// model or post-process version (AudioLibrary.voiceEngine).
+    /// </summary>
     public static class AudioAssetGenerator
     {
         public const string Root = "Assets/SplintItDemo/Generated/Audio";
@@ -19,6 +27,7 @@ namespace SplintIt.EditorTools
 
         const int SfxRate = 32000;
         const int LoopRate = 22050;
+        const int BirdCount = 4;
 
         enum Kind { Sfx, Loop, Voice }
 
@@ -63,6 +72,14 @@ namespace SplintIt.EditorTools
             AddLoop("amb_road", Road(new System.Random(23)), 0.6f);
             AddLoop("music_menu", MenuMusic(), 0.55f);
 
+            // spatial ambience (3D one-shots and loops placed in the scene by AmbientEmitters / NpcBreathing)
+            for (int i = 0; i < BirdCount; i++)
+                written.Add(new KeyValuePair<string, Kind>(WriteWav(Root + "/amb_bird_" + i + ".wav", Normalize(BirdCall(new System.Random(300 + i * 17), i), 0.6f), LoopRate), Kind.Sfx));
+            AddLoop("amb_fire_crackle", FireCrackle(new System.Random(41)), 0.6f);
+            AddLoop("amb_car_pass", CarPass(new System.Random(42)), 0.7f);
+            AddLoop("amb_traffic_hum", TrafficHum(new System.Random(43)), 0.6f);
+            AddLoop("npc_breath", Breath(new System.Random(44)), 0.5f);
+
             GenerateVoices(forceVoices);
             foreach (var line in AudioVoiceLines.All)
             {
@@ -72,7 +89,9 @@ namespace SplintIt.EditorTools
 
             AssetDatabase.Refresh();
             foreach (var kv in written) ApplyImport(kv.Key, kv.Value);
-            BuildLibrary();
+            var lib = BuildLibrary();
+            LipSyncGenerator.Build(lib, breathEnds, false);
+            breathEnds = null;
             AssetDatabase.SaveAssets();
             Debug.Log("[SplintIt] Audio generated: " + written.Count + " clips in " + Root);
         }
@@ -96,7 +115,7 @@ namespace SplintIt.EditorTools
                 case Kind.Voice:
                     s.loadType = AudioClipLoadType.DecompressOnLoad;
                     s.compressionFormat = AudioCompressionFormat.Vorbis;
-                    s.quality = 0.6f;
+                    s.quality = 0.7f;
                     break;
                 default:
                     s.loadType = AudioClipLoadType.DecompressOnLoad;
@@ -108,7 +127,7 @@ namespace SplintIt.EditorTools
             imp.SaveAndReimport();
         }
 
-        static void BuildLibrary()
+        static AudioLibrary BuildLibrary()
         {
             var lib = AssetDatabase.LoadAssetAtPath<AudioLibrary>(LibraryPath);
             if (lib == null)
@@ -139,14 +158,25 @@ namespace SplintIt.EditorTools
             lib.road = C("amb_road");
             lib.menuMusic = C("music_menu");
             lib.heartbeat = C("heartbeat");
+            var birds = new List<AudioClip>();
+            for (int i = 0; i < BirdCount; i++) { var b = C("amb_bird_" + i); if (b != null) birds.Add(b); }
+            lib.birds = birds.ToArray();
+            lib.fireCrackle = C("amb_fire_crackle");
+            lib.carPass = C("amb_car_pass");
+            lib.trafficHum = C("amb_traffic_hum");
+            lib.breath = C("npc_breath");
+            lib.ambientVolume = 0.3f;   // 2D bed stays quiet: the 3D emitters carry the space
 
             var voices = new List<AudioLibrary.VoiceEntry>();
             foreach (var line in AudioVoiceLines.All)
             {
                 var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(VoiceDir + "/" + line.key + ".wav");
-                voices.Add(new AudioLibrary.VoiceEntry { key = line.key, text = line.text, clip = clip });
+                voices.Add(new AudioLibrary.VoiceEntry { key = line.key, text = line.text, trigger = line.trigger, clip = clip, group = line.group, mood = line.mood });
             }
             lib.voices = voices.ToArray();
+            lib.InvalidateVoices();
+            if (pendingEngine != null) lib.voiceEngine = pendingEngine;
+            pendingEngine = null;
 
             var sh = Shader.Find("SplintIt/PanicVignette");
             if (sh == null) sh = Shader.Find("Sprites/Default");
@@ -160,67 +190,109 @@ namespace SplintIt.EditorTools
             {
                 if (sh != null && mat.shader != sh) mat.shader = sh;
                 mat.color = Color.white;
-                mat.renderQueue = 4000;
+                mat.renderQueue = 2999;   // before transparent world UI (3000+) so boards stay readable
                 EditorUtility.SetDirty(mat);
             }
             lib.vignetteMaterial = mat;
             EditorUtility.SetDirty(lib);
+            return lib;
+        }
+
+        static string pendingEngine;
+        static Dictionary<string, float> breathEnds;
+
+        /// <summary>Engine id stored in the library: what made the clips, so a better engine/model or a new
+        /// post-process version regenerates them.</summary>
+        static string EngineId(VoiceTools.Engine e) { return VoiceTools.EngineName(e) + "|" + VoicePostProcess.Version + "|" + ScriptHash(); }
+
+        /// <summary>Hash of every line's words and performance settings: editing the script regenerates the voice.</summary>
+        static string ScriptHash()
+        {
+            var sb = new StringBuilder();
+            foreach (var l in AudioVoiceLines.All)
+                sb.Append(l.key).Append('|').Append(l.spoken).Append('|').Append((int)l.mood).Append('|').Append(l.strain)
+                  .Append('|').Append((int)l.breath).Append('|').Append(l.LengthScale).Append('\n');
+            return VoicePostProcess.StableHash(sb.ToString()).ToString("x8");
         }
 
         static void GenerateVoices(bool force)
         {
-            if (Application.platform != RuntimePlatform.WindowsEditor)
+            breathEnds = new Dictionary<string, float>();
+            var kind = VoiceTools.PreferredEngine;
+            bool neural = kind != VoiceTools.Engine.Sapi;
+            bool windows = Application.platform == RuntimePlatform.WindowsEditor;
+            var existing = AssetDatabase.LoadAssetAtPath<AudioLibrary>(LibraryPath);
+            string had = existing != null && existing.voiceEngine != null ? existing.voiceEngine : "";
+            string engine = EngineId(kind);
+            bool hadNeural = had.StartsWith("piper:") || had.StartsWith("kokoro:");
+            pendingEngine = had.Length > 0 ? had : null;
+
+            if (neural && had != engine) force = true;                     // new engine / voice / script / processing
+            if (!neural && !hadNeural && had != engine && had.Length > 0) force = true;   // SAPI, older script/processing
+            if (!neural && !windows)
             {
-                Debug.LogWarning("[SplintIt] Voice lines need Windows SAPI; skipped.");
+                Debug.LogWarning("[SplintIt] Voice lines need Kokoro or Piper (tools/voice/README.md) or Windows SAPI; skipped.");
                 return;
             }
+            if (!neural && hadNeural)
+                Debug.LogWarning("[SplintIt] No neural TTS found: keeping the existing neural voice clips" + (force ? "; forced lines use Windows SAPI." : ".") +
+                                 " Install the tools (tools/voice/README.md) before changing the script.");
+
             var todo = new List<AudioVoiceLines.Line>();
             foreach (var line in AudioVoiceLines.All)
                 if (force || !File.Exists(VoiceDir + "/" + line.key + ".wav")) todo.Add(line);
-            if (todo.Count == 0) return;
+            if (todo.Count == 0) { if (pendingEngine == null) pendingEngine = engine; return; }
 
-            string projectRoot = Path.GetDirectoryName(Application.dataPath);
-            string script = Path.Combine(projectRoot, "Temp", "SplintItVoices.ps1");
-            var sb = new StringBuilder();
-            sb.AppendLine("Add-Type -AssemblyName System.Speech");
-            sb.AppendLine("$s = New-Object System.Speech.Synthesis.SpeechSynthesizer");
-            sb.AppendLine("$names = $s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }");
-            sb.AppendLine("if ($names -contains 'Microsoft David Desktop') { $s.SelectVoice('Microsoft David Desktop') }");
-            sb.AppendLine("$s.Rate = -1");
-            sb.AppendLine("$s.Volume = 100");
-            sb.AppendLine("$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)");
+            string rawDir = Path.Combine(VoiceTools.ProjectRoot, "Temp", "SplintItVoice");
+            Directory.CreateDirectory(rawDir);
             foreach (var line in todo)
             {
-                string outPath = Path.Combine(projectRoot, VoiceDir, line.key + ".wav").Replace('/', '\\');
-                sb.AppendLine("$s.SetOutputToWaveFile('" + outPath.Replace("'", "''") + "', $fmt)");
-                sb.AppendLine("$s.Speak('" + line.spoken.Replace("'", "''") + "')");
-            }
-            sb.AppendLine("$s.SetOutputToNull()");
-            sb.AppendLine("$s.Dispose()");
-            File.WriteAllText(script, sb.ToString(), new UTF8Encoding(true));
-
-            var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true
-            };
-            using (var p = Process.Start(psi))
-            {
-                string err = p.StandardError.ReadToEnd();
-                p.WaitForExit(120000);
-                if (!string.IsNullOrEmpty(err)) Debug.LogWarning("[SplintIt] Voice synthesis: " + err);
+                string r = Path.Combine(rawDir, line.key + ".wav");
+                if (File.Exists(r)) File.Delete(r);
             }
 
-            foreach (var line in todo)
+            var sapi = new List<AudioVoiceLines.Line>();
+            if (neural)
             {
-                string path = VoiceDir + "/" + line.key + ".wav";
-                if (!File.Exists(path)) continue;
-                if (!ReadWav(path, out var data, out int rate)) continue;
-                data = TrimAndFade(data, rate);
-                WriteWav(path, Normalize(data, 0.8f), rate);
+                var jobs = new List<VoiceTools.Job>();
+                foreach (var line in todo)
+                {
+                    string outWav = Path.Combine(rawDir, line.key + ".wav");
+                    jobs.Add(kind == VoiceTools.Engine.Kokoro ? VoiceTools.KokoroJob(line, outWav) : VoiceTools.PiperJob(line, outWav));
+                }
+                int parallel = Mathf.Clamp(SystemInfo.processorCount / 2, 1, kind == VoiceTools.Engine.Kokoro ? 4 : 6);
+                VoiceTools.RunAll(jobs, parallel, "SplintIt: " + VoiceTools.EngineName(kind) + " voice", 240000);
+                for (int i = 0; i < todo.Count; i++)
+                    if (!File.Exists(Path.Combine(rawDir, todo[i].key + ".wav")))
+                    {
+                        Debug.LogWarning("[SplintIt] " + kind + " failed for '" + todo[i].key + "': " + jobs[i].err);
+                        if (windows) sapi.Add(todo[i]);
+                    }
             }
+            else sapi.AddRange(todo);
+            if (sapi.Count > 0) VoiceTools.RunSapi(sapi, rawDir);
+
+            int made = 0;
+            try
+            {
+                for (int i = 0; i < todo.Count; i++)
+                {
+                    var line = todo[i];
+                    EditorUtility.DisplayProgressBar("SplintIt: voice performance pass", line.key, i / (float)todo.Count);
+                    if (!WavIO.Read(Path.Combine(rawDir, line.key + ".wav"), out var raw, out int rate)) continue;
+                    var outData = VoicePostProcess.Process(raw, rate, line, out float be);
+                    WavIO.Write(VoiceDir + "/" + line.key + ".wav", outData, VoicePostProcess.OutRate);
+                    breathEnds[line.key] = be;
+                    made++;
+                }
+            }
+            finally { EditorUtility.ClearProgressBar(); }
+
+            if (made == 0) return;
+            if (neural) pendingEngine = sapi.Count == 0 ? engine : engine + "+sapi";
+            else if (!hadNeural) pendingEngine = engine;
+            Debug.Log("[SplintIt] Voice lines: " + made + "/" + todo.Count + " via " + VoiceTools.EngineName(kind) +
+                      (sapi.Count > 0 && neural ? " (" + sapi.Count + " SAPI fallback)" : ""));
         }
 
         static float[] FadeTail(float[] d, int samples)
@@ -228,26 +300,6 @@ namespace SplintIt.EditorTools
             samples = Mathf.Min(samples, d.Length / 3);
             for (int i = 0; i < samples; i++) d[d.Length - 1 - i] *= i / (float)samples;
             return d;
-        }
-
-        static float[] TrimAndFade(float[] d, int rate)
-        {
-            float thr = 0.012f;
-            int a = 0, b = d.Length - 1;
-            while (a < d.Length && Mathf.Abs(d[a]) < thr) a++;
-            while (b > a && Mathf.Abs(d[b]) < thr) b--;
-            a = Mathf.Max(0, a - rate / 50);
-            b = Mathf.Min(d.Length - 1, b + rate / 12);
-            var o = new float[Mathf.Max(1, b - a + 1)];
-            Array.Copy(d, a, o, 0, o.Length);
-            int f = Mathf.Min(o.Length / 4, rate / 100);
-            for (int i = 0; i < f; i++)
-            {
-                float g = i / (float)f;
-                o[i] *= g;
-                o[o.Length - 1 - i] *= g;
-            }
-            return o;
         }
 
         static string WriteWav(string path, float[] data, int rate)
@@ -272,38 +324,6 @@ namespace SplintIt.EditorTools
                 foreach (float v in data) w.Write((short)Mathf.RoundToInt(Mathf.Clamp(v, -1f, 1f) * 32000f));
             }
             return path;
-        }
-
-        static bool ReadWav(string path, out float[] data, out int rate)
-        {
-            data = null;
-            rate = 22050;
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length < 44 || Encoding.ASCII.GetString(bytes, 0, 4) != "RIFF") return false;
-            int pos = 12, channels = 1, bits = 16;
-            while (pos + 8 <= bytes.Length)
-            {
-                string id = Encoding.ASCII.GetString(bytes, pos, 4);
-                int size = BitConverter.ToInt32(bytes, pos + 4);
-                int body = pos + 8;
-                if (id == "fmt ")
-                {
-                    channels = BitConverter.ToInt16(bytes, body + 2);
-                    rate = BitConverter.ToInt32(bytes, body + 4);
-                    bits = BitConverter.ToInt16(bytes, body + 14);
-                }
-                else if (id == "data")
-                {
-                    if (bits != 16) return false;
-                    size = Mathf.Min(size, bytes.Length - body);
-                    int frames = size / (2 * channels);
-                    data = new float[frames];
-                    for (int i = 0; i < frames; i++) data[i] = BitConverter.ToInt16(bytes, body + i * 2 * channels) / 32768f;
-                    return true;
-                }
-                pos = body + size + (size & 1);
-            }
-            return false;
         }
 
         static float[] Normalize(float[] d, float peak)
@@ -721,6 +741,139 @@ namespace SplintIt.EditorTools
             var hp = Biquad.HighPass(30f, 0.7f, LoopRate);
             for (int i = 0; i < total; i++) d[i] = hp.Run(d[i]);
             return LoopFold(d, n, fade);
+        }
+
+        // ------------------------------------------------------------------ spatial ambience
+
+        /// <summary>One short bird phrase (~1-1.6 s) with a little silence around it.</summary>
+        static float[] BirdCall(System.Random r, int variant)
+        {
+            var d = Buf(1.8f, LoopRate);
+            AddBird(d, r, 0.05f, 0.5f);
+            if (variant % 2 == 1) AddBird(d, r, 0.85f, 0.35f);   // some calls answer themselves
+            var hp = Biquad.HighPass(900f, 0.7f, LoopRate);
+            for (int i = 0; i < d.Length; i++) d[i] = hp.Run(d[i]);
+            return FadeTail(d, LoopRate / 20);
+        }
+
+        /// <summary>Campfire: low soft roar + random crackles and the odd bigger pop, seamless 8 s loop.</summary>
+        static float[] FireCrackle(System.Random r)
+        {
+            int n = 8 * LoopRate, fade = LoopRate / 2, total = n + fade;
+            var d = new float[total];
+            var roar = Biquad.LowPass(380f, 0.7f, LoopRate);
+            float brown = 0f;
+            for (int i = 0; i < total; i++)
+            {
+                brown = brown * 0.985f + Noise(r) * 0.12f;
+                float flutter = 0.75f + 0.25f * Mathf.PerlinNoise(i / (float)LoopRate * 3f, 0.3f);
+                d[i] = roar.Run(brown) * 0.9f * flutter;
+            }
+            float t = 0.02f;
+            while (t < (total / (float)LoopRate) - 0.1f)
+            {
+                bool big = r.NextDouble() < 0.12;
+                float amp = big ? 0.8f + 0.4f * (float)r.NextDouble() : 0.15f + 0.35f * (float)r.NextDouble();
+                float decay = big ? 0.012f : 0.003f + 0.004f * (float)r.NextDouble();
+                var bp = Biquad.BandPass(big ? 1800f : 2500f + 3000f * (float)r.NextDouble(), 1.2f, LoopRate);
+                int s0 = Mathf.RoundToInt(t * LoopRate);
+                int len = Mathf.RoundToInt(decay * 8f * LoopRate);
+                for (int i = 0; i < len && s0 + i < total; i++)
+                {
+                    float tt = i / (float)LoopRate;
+                    d[s0 + i] += bp.Run(Noise(r)) * Env(tt, 0.0004f, decay) * amp * 3f;
+                }
+                if (big && r.NextDouble() < 0.6) t += 0.02f + 0.03f * (float)r.NextDouble();   // little bursts
+                else t += 0.04f + 0.22f * (float)r.NextDouble();
+            }
+            var hp = Biquad.HighPass(50f, 0.7f, LoopRate);
+            for (int i = 0; i < total; i++) d[i] = hp.Run(d[i]);
+            return LoopFold(d, n, fade);
+        }
+
+        /// <summary>Steady passing-car texture (engine + tyre roar), seamless 3 s loop. The emitter moves the source
+        /// along the road, so distance, panning and a little Doppler do the "pass".</summary>
+        static float[] CarPass(System.Random r)
+        {
+            int n = 3 * LoopRate, fade = LoopRate / 3, total = n + fade;
+            var d = new float[total];
+            var tyre = Biquad.BandPass(750f, 0.6f, LoopRate);
+            var tyre2 = Biquad.LowPass(2600f, 0.7f, LoopRate);
+            var rumble = Biquad.LowPass(160f, 0.8f, LoopRate);
+            float ph = 0f, brown = 0f;
+            for (int i = 0; i < total; i++)
+            {
+                float t = i / (float)LoopRate;
+                float engine = 82f * (1f + 0.015f * Mathf.Sin(2f * Mathf.PI * 0.7f * t));
+                ph += 2f * Mathf.PI * engine / LoopRate;
+                brown = brown * 0.99f + Noise(r) * 0.1f;
+                float tone = Mathf.Sin(ph) * 0.35f + Mathf.Sin(2f * ph) * 0.2f + Mathf.Sin(3f * ph) * 0.08f;
+                d[i] = tyre.Run(tyre2.Run(Noise(r))) * 0.9f + rumble.Run(brown) * 1.2f + tone * 0.3f;
+            }
+            return LoopFold(d, n, fade);
+        }
+
+        /// <summary>Distant traffic: low broadband hum with slow swells, seamless 10 s loop.</summary>
+        static float[] TrafficHum(System.Random r)
+        {
+            int n = 10 * LoopRate, fade = LoopRate, total = n + fade;
+            var d = new float[total];
+            var lp = Biquad.LowPass(420f, 0.7f, LoopRate);
+            var lp2 = Biquad.LowPass(120f, 0.8f, LoopRate);
+            float loopSec = n / (float)LoopRate, brown = 0f;
+            for (int i = 0; i < total; i++)
+            {
+                float u = (i / (float)LoopRate) / loopSec;
+                float swell = 0.75f + 0.25f * Mathf.Sin(2f * Mathf.PI * u + 0.6f) * Mathf.Sin(2f * Mathf.PI * 3f * u);
+                brown = brown * 0.995f + Noise(r) * 0.06f;
+                d[i] = (lp.Run(Noise(r)) * 0.5f + lp2.Run(brown) * 1.4f) * swell;
+            }
+            return LoopFold(d, n, fade);
+        }
+
+        /// <summary>Pained breathing: AudioLibrary.BreathCycles (2) breaths of 2.4 s. Shaky inhale through the
+        /// teeth, a held beat, then a breathy exhale with a faint voiced "mm". Starts and ends silent so it loops.</summary>
+        static float[] Breath(System.Random r)
+        {
+            const float cycle = 2.4f;
+            int perCycle = Mathf.RoundToInt(cycle * LoopRate);
+            var d = new float[perCycle * AudioLibrary.BreathCycles];
+            for (int c = 0; c < AudioLibrary.BreathCycles; c++)
+            {
+                int s0 = c * perCycle;
+                var inBp = Biquad.BandPass(1500f + 200f * c, 1.1f, LoopRate);
+                var outBp = Biquad.BandPass(650f, 0.9f, LoopRate);
+                var outLp = Biquad.LowPass(1800f, 0.7f, LoopRate);
+                float ph = 0f;
+                float voiceHz = 135f + 10f * c;
+                float shake = 6.5f + (float)r.NextDouble() * 2f;
+                for (int i = 0; i < perCycle; i++)
+                {
+                    float t = i / (float)LoopRate;
+                    float v = 0f;
+                    // inhale 0.05-0.85 s: rising, trembling hiss
+                    if (t >= 0.05f && t < 0.85f)
+                    {
+                        float u = (t - 0.05f) / 0.8f;
+                        float env = Mathf.Sin(Mathf.PI * Mathf.Min(1f, u * 1.15f)) * (0.55f + 0.45f * u);
+                        float trem = 0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * shake * t);
+                        v += inBp.Run(Noise(r)) * env * trem * 0.9f;
+                    }
+                    else inBp.Run(0f);
+                    // exhale 1.0-2.05 s: breathy with a faint pained hum
+                    if (t >= 1.0f && t < 2.05f)
+                    {
+                        float u = (t - 1.0f) / 1.05f;
+                        float env = Mathf.Pow(Mathf.Sin(Mathf.PI * u), 0.7f) * (1f - 0.35f * u);
+                        ph += 2f * Mathf.PI * voiceHz * (1f - 0.08f * u) / LoopRate;
+                        float hum = (Mathf.Sin(ph) + 0.4f * Mathf.Sin(2f * ph) + 0.15f * Mathf.Sin(3f * ph)) * 0.12f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u * 1.6f));
+                        v += (outLp.Run(outBp.Run(Noise(r))) * 1.1f + hum) * env;
+                    }
+                    else { outBp.Run(0f); outLp.Run(0f); }
+                    d[s0 + i] = v;
+                }
+            }
+            return d;
         }
 
         static float[] MenuMusic()

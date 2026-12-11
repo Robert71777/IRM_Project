@@ -1,0 +1,21 @@
+{
+  "_doc": "Hiking palette atlas: 16x16 cells of 16 px (256x256). Each cell is a vertical gradient: v=0 (cell bottom) = colour*dark, v=1 (top) = colour*light. Generated assets map UV u to the cell centre and v by local height. Index = row*16+col, row 0 at the TOP of the image (UV v=1).",
+  "grid": 16,
+  "cell": 16,
+  "dark": 0.62,
+  "light": 1.12,
+  "colors": {
+    "pine_dark": "#2E5B47", "pine_mid": "#3C7550", "pine_light": "#5A9658", "pine_teal": "#2F6A5C",
+    "leaf_green": "#6EA447", "leaf_lime": "#9CC04F", "leaf_orange": "#DE8A3C", "leaf_gold": "#E3B744",
+    "bark": "#6A4A35", "bark_grey": "#7E6B58", "wood_cut": "#DDBA88", "wood_ring": "#B98A57",
+    "tent_orange": "#E57B36", "tent_teal": "#2C8E8B", "tent_dark": "#3A3F47", "rope": "#EDE3C8",
+    "metal": "#8E9399", "pole_black": "#2B2C2F", "chair_blue": "#3D6CB0", "chair_red": "#C9473C",
+    "pack_green": "#4E7E3C", "pack_orange": "#E39A2C", "cooler_red": "#CB4139", "cooler_white": "#EEEBE3",
+    "stone": "#9C978E", "stone_dark": "#6F6B66", "moss": "#6F9044", "char": "#2A2421",
+    "ash": "#8D8781", "sign_wood": "#A06E44", "sign_dark": "#4B3424", "sign_yellow": "#EAC24A",
+    "mush_red": "#CD442F", "mush_cream": "#F2E7D0", "mush_brown": "#A8743F", "bush_green": "#4C8A45",
+    "bush_dark": "#3A6E3D", "berry_pink": "#E58AAA", "flower_white": "#F4F0E6", "flower_yellow": "#F2CF48",
+    "flower_purple": "#A88BDC", "mat_yellow": "#E5B83C", "mug_blue": "#3F70B6", "pack_strap": "#2F3338",
+    "fire_glow": "#FF8A2A", "ember": "#E2552A", "grass_tip": "#86B052", "snow": "#F3F6FA"
+  }
+}

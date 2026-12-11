@@ -41,9 +41,9 @@ namespace SplintIt.EditorTools
 
         static PanicUi UiBuildPanicPause(Transform pause)
         {
-            var root = UiPanicHinge(pause, 960, 40, 410, 740);
+            var root = UiPanicHinge(pause, 960, 40, 410, 836);
             var rt = root.transform;
-            UiCard(rt, "Card", 0, 0, 410, 740, 36, true);
+            UiCard(rt, "Card", 0, 0, 410, 836, 36, true);
             UiHeaderStrip(rt, 14, 14, 382, 92, H(UiSurfaceHex));
             UiIcon(rt, "Icon", "warn", H(UiStyle.WarningText), 34, 36, 48);
             UiLabel(rt, "Title", "STRESS EFFECTS", 30, TextAlignmentOptions.MidlineLeft, 96, 14, 290, 92, FontStyles.Bold, UiTextHex);
@@ -55,7 +55,11 @@ namespace SplintIt.EditorTools
             for (int i = 0; i < names.Length; i++)
                 buttons[i] = UiButton(rt, names[i] + "Button", names[i], null, UiEffectHex, 24, 222 + i * 82, 362, 78, 24, null, out labels[i]);
             var subs = UiButton(rt, "SubtitlesButton", "SUBTITLES  <b>ON</b>", "list", UiSlateDarkHex, 24, 556, 362, 80, 24, null, out sl);
-            var status = UiLabel(rt, "Status", "", 20, TextAlignmentOptions.TopLeft, 28, 640, 356, 92, FontStyles.Normal, UiMutedHex);
+            // comfort: wired by name in DemoFlow (RecenterButton -> ComfortSettings.Recenter,
+            // CalibrateButton -> ComfortSettings.CalibrateEyeHeight)
+            UiButton(rt, "RecenterButton", "RECENTER", "retry", UiSlateHex, 24, 644, 177, 80, 22, null, out _);
+            UiButton(rt, "CalibrateButton", "SET HEIGHT", "next", UiSlateHex, 209, 644, 177, 80, 22, null, out _);
+            var status = UiLabel(rt, "Status", "", 20, TextAlignmentOptions.TopLeft, 28, 734, 356, 92, FontStyles.Normal, UiMutedHex);
             status.fontSizeMin = 14f;
             var ui = root.AddComponent<PanicUi>();
             ui.panicButton = panic; ui.panicLabel = pl;

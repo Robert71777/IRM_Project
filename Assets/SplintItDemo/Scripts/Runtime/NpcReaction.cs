@@ -22,9 +22,38 @@ namespace SplintIt
         public Material bandHurtMaterial;
         public Material bandReliefMaterial;
 
+        [Tooltip("Minimum seconds between two flinches.")]
+        public float flinchCooldown = 0.35f;
+
         Mood mood;
         float speechUntil;
         bool swayEnabled = true;
+        float flinchStart = -10f, flinchStrength;
+
+        public Mood CurrentMood => mood;
+
+        /// <summary>Seconds the current speech bubble stays up (0 when none is shown).</summary>
+        public float SpeechRemaining => speechBubble != null && speechBubble.activeSelf ? Mathf.Max(0f, speechUntil - Time.time) : 0f;
+
+        /// <summary>0..1 envelope of the current flinch: snaps up in ~60 ms, settles over ~0.6 s.
+        /// NpcBreathing turns it into a head/torso jerk on the humanoid; the primitive body uses swayRoot.</summary>
+        public float FlinchAmount
+        {
+            get
+            {
+                float dt = Time.time - flinchStart;
+                if (dt < 0f || dt > 0.9f) return 0f;
+                return flinchStrength * Mathf.Clamp01(dt / 0.06f) * Mathf.Exp(-dt * 6f);
+            }
+        }
+
+        /// <summary>Short pain reaction (touching the injured arm, a mistake, a pain line).</summary>
+        public void Flinch(float strength = 1f)
+        {
+            if (Time.time - flinchStart < flinchCooldown && FlinchAmount > 0.2f) return;
+            flinchStart = Time.time;
+            flinchStrength = Mathf.Clamp01(strength) * (mood == Mood.Relieved ? 0.5f : 1f);
+        }
 
         void Awake()
         {
@@ -64,7 +93,8 @@ namespace SplintIt
             {
                 float amp = mood == Mood.Hurt ? 1.2f : (mood == Mood.Steadier ? 0.7f : 0.3f);
                 float speed = mood == Mood.Hurt ? 1.8f : 1.0f;
-                swayRoot.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * speed) * amp);
+                float flinch = FlinchAmount;
+                swayRoot.localRotation = Quaternion.Euler(-flinch * 6f, 0f, Mathf.Sin(Time.time * speed) * amp + flinch * 3f);
             }
             if (speechBubble != null && speechBubble.activeSelf && Time.time > speechUntil)
                 speechBubble.SetActive(false);

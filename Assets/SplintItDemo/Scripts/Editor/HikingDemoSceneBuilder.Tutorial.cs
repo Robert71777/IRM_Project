@@ -217,6 +217,18 @@ namespace SplintIt.EditorTools
             var upper = Prim(PrimitiveType.Capsule, "UpperArmStub", root, new Vector3(0f, y + 0.055f, -0.215f), new Vector3(0.085f, 0.07f, 0.085f), skin, false);
             upper.transform.localRotation = Quaternion.Euler(-50f, 0f, 0f);
             Prim(PrimitiveType.Cylinder, "UpperArmCap", root, new Vector3(0f, y + 0.1f, -0.25f), new Vector3(0.088f, 0.004f, 0.088f), joint, false).transform.localRotation = Quaternion.Euler(-50f, 0f, 0f);
+
+            // forearm frame (elbow sphere -> wrist sphere) so straps / padding bend around the training arm
+            var elbowPoint = new GameObject("ElbowPoint").transform;
+            elbowPoint.SetParent(root, false);
+            elbowPoint.localPosition = new Vector3(0f, y, -0.165f);
+            var wristPoint = new GameObject("WristPoint").transform;
+            wristPoint.SetParent(root, false);
+            wristPoint.localPosition = new Vector3(0f, y, 0.165f);
+            var frame = root.gameObject.AddComponent<ForearmFrame>();
+            frame.elbow = elbowPoint;
+            frame.wrist = wristPoint;
+            frame.radiusSource = fore.GetComponent<Collider>();
             return root;
         }
 
@@ -229,6 +241,8 @@ namespace SplintIt.EditorTools
             z.strapUpper = Zone(arm, "Zone_StrapUpper", ZoneKind.StrapUpper, a + new Vector3(0, 0.045f, -0.09f), true, 0.13f, GhostCylinder("Tut_GhostStrap", 0.105f, 0.02f, 0));
             z.strapLower = Zone(arm, "Zone_StrapLower", ZoneKind.StrapLower, a + new Vector3(0, 0.045f, 0.09f), true, 0.13f, GhostCylinder("Tut_GhostStrap", 0.105f, 0.02f, 0));
             z.prep = Zone(props, "Zone_Prep", ZoneKind.Prep, new Vector3(0.50f, TableTop + 0.03f, 0.86f), false, 0.12f, null);
+            var frame = arm.GetComponent<ForearmFrame>();
+            z.support.arm = frame; z.padding.arm = frame; z.strapUpper.arm = frame; z.strapLower.arm = frame;
             return z;
         }
 
@@ -252,6 +266,7 @@ namespace SplintIt.EditorTools
             var jbox = r.jacket.gameObject.AddComponent<BoxCollider>();
             jbox.size = new Vector3(0.26f, 0.06f, 0.24f); jbox.center = new Vector3(0, 0.005f, 0);
             CollectLoose(r.jacket);
+            AddPaddingWrap(r.jacket, 0.03f, 0, 2, 1);
 
             r.scarf = NewItem(parent, "Item_Scarf", "Scarf", ItemRole.Strap, new Vector3(-0.33f, T + 0.03f, 0.62f), 0f, 0.55f,
                 "long and flexible, so it can tie the splint in place.", "");

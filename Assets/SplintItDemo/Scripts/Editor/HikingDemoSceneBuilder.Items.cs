@@ -14,7 +14,19 @@ namespace SplintIt.EditorTools
             var rb = root.AddComponent<Rigidbody>();
             rb.mass = 0.3f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            root.AddComponent<XRGrabInteractable>();
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;   // thin straps / pads must not tunnel
+            var grab = root.AddComponent<XRGrabInteractable>();
+            grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
+            grab.useDynamicAttach = true;            // grab where the hand is, no jump to a fixed attach point
+            grab.matchAttachPosition = true;
+            grab.matchAttachRotation = true;
+            grab.snapToColliderVolume = false;
+            grab.attachEaseInTime = 0.1f;
+            grab.smoothPosition = false;
+            grab.smoothRotation = false;
+            grab.throwOnDetach = false;
+            if (role == ItemRole.RigidSupport && length >= 0.3f)
+                grab.selectMode = InteractableSelectMode.Multiple;   // long supports can be carried with two hands
             var item = root.AddComponent<SplintItem>();
             item.displayName = display; item.role = role; item.length = length; item.lengthAxis = Vector3.forward;
             item.whyGood = good; item.whyNotSuitable = bad;
@@ -41,6 +53,51 @@ namespace SplintIt.EditorTools
             b.Lathe(0, new[] { new Vector2(0f, 0f), new Vector2(0.05f, 0.07f), new Vector2(0.018f, 0.07f), new Vector2(0.018f, 0.13f), new Vector2(0f, 0.13f) }, 6, 0f,
                 (i, j) => j == 0 ? (i % 2 == 0 ? 0 : 1) : 0);
             return b.Build("Item_HintArrow");
+        }
+
+        /// <summary>Adds the bending wrap (SplintWrap) plus its disabled "WrappedCollider" child, and registers every
+        /// collider of the item with the grab interactable so the wrapped collider can be swapped in at runtime.
+        /// Material indices refer to the item's Model material list.</summary>
+        static SplintWrap AddWrap(SplintItem item, SplintWrap.Shape shape, float width, float thickness, float turns,
+            SplintWrap.Fastener fastener, int primary, int secondary, int detail)
+        {
+            var w = item.gameObject.AddComponent<SplintWrap>();
+            w.shape = shape;
+            w.width = width;
+            w.thickness = thickness;
+            w.turns = turns;
+            w.fastener = fastener;
+            w.primaryMaterial = primary;
+            w.secondaryMaterial = secondary;
+            w.detailMaterial = detail;
+
+            var colGo = new GameObject("WrappedCollider");
+            colGo.transform.SetParent(item.transform, false);
+            var box = colGo.AddComponent<BoxCollider>();
+            box.size = new Vector3(0.14f, 0.16f, Mathf.Max(0.04f, width + 0.02f));   // resized at runtime to the wrap
+            box.enabled = false;
+            w.wrappedCollider = box;
+
+            RegisterGrabColliders(item);
+            return w;
+        }
+
+        /// <summary>Padding drape: thickness in metres; outer / inner (lining) / edge material indices.</summary>
+        static SplintWrap AddPaddingWrap(SplintItem item, float thickness, int outer, int inner, int edge)
+        {
+            var w = AddWrap(item, SplintWrap.Shape.Sheet, 0f, thickness, 0f, SplintWrap.Fastener.None, outer, inner, edge);
+            w.sheetHalfAngle = 100f;   // + sheetAsymmetry on one side: drapes ~200 deg, never a closed tube
+            w.sheetLength = 0.24f;
+            return w;
+        }
+
+        static void RegisterGrabColliders(SplintItem item)
+        {
+            var grab = item.GetComponent<XRGrabInteractable>();
+            if (grab == null) return;
+            grab.colliders.Clear();
+            foreach (var c in item.GetComponentsInChildren<Collider>(true))
+                if (c != null && !c.isTrigger) grab.colliders.Add(c);
         }
 
         static GameObject Band(SplintItem item, string kind)
@@ -85,6 +142,16 @@ namespace SplintIt.EditorTools
             band.AddComponent<ItemWrapAlign>();
             band.SetActive(false);
             item.wrappedVisual = band;
+
+            // bending wrap (the rigid band above is only the fallback when the arm has no ForearmFrame)
+            if (kind == "Belt")
+                AddWrap(item, SplintWrap.Shape.Band, 0.036f, 0.008f, 1.08f, SplintWrap.Fastener.Buckle, 0, 1, 3);
+            else
+            {
+                var w = AddWrap(item, SplintWrap.Shape.Band, 0.05f, 0.010f, 1.75f, SplintWrap.Fastener.Knot, 0, 0, 0);
+                w.stripeMaterial = 2;
+                w.stripeEvery = 6;
+            }
             return band;
         }
 
@@ -120,6 +187,7 @@ namespace SplintIt.EditorTools
             var jbox = jacket.gameObject.AddComponent<BoxCollider>();
             jbox.size = new Vector3(0.26f, 0.06f, 0.24f); jbox.center = new Vector3(0, 0.005f, 0);
             CollectLoose(jacket);
+            AddPaddingWrap(jacket, 0.03f, 0, 2, 1);
 
             var belt = NewItem(parent, "Item_Belt", "Belt", ItemRole.Strap, new Vector3(-0.95f, T + 0.03f, -0.05f), 0f, 0.45f,
                 "strong enough to hold the splint firmly.", "");

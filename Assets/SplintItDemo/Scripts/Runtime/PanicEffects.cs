@@ -19,8 +19,13 @@ namespace SplintIt
         Mesh vignetteMesh;
         Material vignetteMat;
         int builtLevel = -1;
-        float shownAlpha;
+        float shownAlpha, nextListenerSearch, lastBeatPhase = -1f;
         bool weLimitedHints;
+
+        /// <summary>Alpha cap keeps a sliver of the world visible even at HIGH; queue 2999 draws the ring before
+        /// transparent world-space UI (3000+) so boards and toasts stay readable through the tunnel.</summary>
+        const float MaxVignetteAlpha = 0.9f;
+        const int VignetteQueue = 2999;
 
         const int Segments = 48;
 
@@ -53,12 +58,15 @@ namespace SplintIt
             UpdateMuffle();
             UpdateVignette();
             UpdateHints();
+            UpdateHeartHaptics();
         }
 
         void UpdateMuffle()
         {
             if (listener == null || !listener.isActiveAndEnabled)
             {
+                if (Time.unscaledTime < nextListenerSearch) return;
+                nextListenerSearch = Time.unscaledTime + 1f;
                 listener = FindAnyObjectByType<AudioListener>();
                 lowPass = null;
                 distortion = null;
@@ -115,7 +123,7 @@ namespace SplintIt
             if (level > 0)
             {
                 float pulse = State == FlowState.Paused ? 0f : Beat();
-                target = Mathf.Clamp01((0.78f + 0.07f * level) * (0.88f + 0.12f * pulse));
+                target = Mathf.Min(MaxVignetteAlpha, (0.78f + 0.07f * level) * (0.88f + 0.12f * pulse));
             }
             shownAlpha = Mathf.MoveTowards(shownAlpha, target, Time.unscaledDeltaTime * 1.5f);
             VignetteAlpha = shownAlpha;
@@ -168,7 +176,7 @@ namespace SplintIt
                     if (sh == null) return false;
                     vignetteMat = new Material(sh);
                 }
-                vignetteMat.renderQueue = 4000;
+                vignetteMat.renderQueue = VignetteQueue;
             }
             mr.sharedMaterial = vignetteMat;
             if (vignetteMesh == null)
@@ -184,7 +192,7 @@ namespace SplintIt
         void BuildRing(int level)
         {
             builtLevel = level;
-            float inner = level == 1 ? 30f : (level == 2 ? 22f : 16f);
+            float inner = level == 1 ? 34f : (level == 2 ? 27f : 21f);
             float[] angles = { inner, inner + 6f, inner + 15f, 86f };
             float[] alphas = { 0f, 0.75f, 1f, 1f };
             int rings = angles.Length;
@@ -223,6 +231,18 @@ namespace SplintIt
             vignetteMesh.uv = uvs;
             vignetteMesh.triangles = tris;
             vignetteMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 100f);
+        }
+
+        /// <summary>One soft lub-dub on both controllers per heartbeat while the panic heartbeat is on,
+        /// synced to the same phase that drives the vignette pulse and the muffle.</summary>
+        void UpdateHeartHaptics()
+        {
+            int level = InRound && State == FlowState.Playing ? PanicMode.Level(PanicEffect.Heartbeat) : 0;
+            if (level <= 0 || AudioDirector.Instance == null) { lastBeatPhase = -1f; return; }
+            float phase = AudioDirector.Instance.HeartPhase;
+            if (lastBeatPhase >= 0f && phase + 0.5f < lastBeatPhase)
+                Feedback.Pattern(HapticPattern.Heartbeat, HapticHand.Both, 0.45f + 0.2f * level);
+            lastBeatPhase = phase;
         }
 
         void UpdateHints()

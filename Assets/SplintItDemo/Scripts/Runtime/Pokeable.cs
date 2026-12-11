@@ -28,13 +28,18 @@ namespace SplintIt
         [Tooltip("Play a soft tick + haptic when poked.")]
         public bool feedback = true;
 
+        [Tooltip("Max fingertip distance (m) at which a touch on an NPC limb makes the friend flinch.")]
+        public float flinchDistance = 0.2f;
+
         XRBaseInteractable interactable;
+        NpcReaction npc;
         float nextPokeTime;
 
         void Awake()
         {
             interactable = GetComponent<XRBaseInteractable>();
             if (body == null) body = GetComponentInParent<Rigidbody>();
+            npc = GetComponentInParent<NpcReaction>();
             if (interactable == null) return;
 
             interactable.hoverEntered.AddListener(OnHoverEntered);
@@ -63,12 +68,20 @@ namespace SplintIt
 
         void Poke(UnityEngine.XR.Interaction.Toolkit.Interactors.IXRInteractor interactor, float scale = 1f)
         {
+            Transform from = interactor != null ? interactor.GetAttachTransform(interactable) : null;
+
+            // The friend reacts even when the limb is pinned (the injured forearm during splinting is kinematic).
+            if (npc != null && !(interactable is XRGrabInteractable) && from != null && body != null)
+            {
+                float d = Vector3.Distance(body.ClosestPointOnBounds(from.position), from.position);
+                if (d <= flinchDistance) npc.Flinch(body.isKinematic ? 1f : 0.6f * scale);
+            }
+
             if (body == null || body.isKinematic) return;           // pinned limb absorbs it
             if (interactable != null && interactable.isSelected) return;   // held item: no shove
             if (Time.time < nextPokeTime) return;
             nextPokeTime = Time.time + cooldown;
 
-            Transform from = interactor != null ? interactor.GetAttachTransform(interactable) : null;
             Vector3 dir = from != null
                 ? (body.worldCenterOfMass - from.position)
                 : -transform.forward;
@@ -79,7 +92,8 @@ namespace SplintIt
             if (feedback)
             {
                 Feedback.Play(Sfx.Tick);
-                Feedback.Haptic(0.25f, 0.05f);
+                if (interactor != null) Feedback.Haptic(interactor, 0.25f, 0.05f);
+                else Feedback.Haptic(HapticHand.Both, 0.25f, 0.05f);
             }
         }
     }
